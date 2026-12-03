@@ -77,6 +77,7 @@ class TeamLeaveScreen extends GetView<TeamLeaveController> {
           itemCount: leaves.length,
           itemBuilder: (_, i) {
             final leave = leaves[i];
+            final waitingOn = controller.waitingOn(leave);
             return LeaveRequestCard(
               employeeName: leave.employeeName,
               leaveType: leave.leaveType,
@@ -93,6 +94,8 @@ class TeamLeaveScreen extends GetView<TeamLeaveController> {
                       onDecision: (decision) =>
                           _confirmDecision(context, leave, decision),
                     )
+                  : waitingOn != null
+                  ? _WaitingOnNote(approver: waitingOn)
                   : null,
             );
           },
@@ -138,6 +141,32 @@ class _WaitingBanner extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _WaitingOnNote extends StatelessWidget {
+  final String approver;
+
+  const _WaitingOnNote({required this.approver});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          Icons.hourglass_top_rounded,
+          size: 16.sp,
+          color: LeaveColors.muted,
+        ),
+        SizedBox(width: 6.w),
+        Expanded(
+          child: Text(
+            'You can approve after the $approver approves',
+            style: LeaveText.body(13, color: LeaveColors.muted),
+          ),
+        ),
+      ],
     );
   }
 }

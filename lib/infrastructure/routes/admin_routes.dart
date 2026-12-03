@@ -33,8 +33,10 @@ import '../../bindings/leave_list_binding.dart';
 import '../../screens/leave_list_screen.dart';
 import '../../bindings/team_leave_binding.dart';
 import '../../screens/team_leave_screen.dart';
+import 'package:flutter/material.dart' show Scaffold;
 import '../../bindings/totalattendanceview_binding.dart';
-import '../../screens/totalattendanceview.dart';
+import '../../controllers/hr_today_attendance_controller.dart';
+import '../../screens/all_attendance_screen.dart';
 
 import '../../bindings/task_binding.dart';
 import '../../screens/task_screen.dart';
@@ -252,11 +254,19 @@ GetPage(
   ],
 ),
 
+// Same two tabs HR gets in the bottom nav: history + today's attendance.
 GetPage(
   name: allEmployeeAttendance,
-  page: () =>  Totalattendanceview(),
+  page: () => const Scaffold(body: AllAttendanceScreen()),
   transition: Transition.rightToLeft,
-  binding: TotalAttendanceViewBinding(),
+  bindings: [
+    TotalAttendanceViewBinding(),
+    BindingsBuilder(() {
+      if (!Get.isRegistered<HrTodayAttendanceController>()) {
+        Get.put(HrTodayAttendanceController());
+      }
+    }),
+  ],
 ),
 
 GetPage(

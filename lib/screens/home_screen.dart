@@ -484,6 +484,15 @@ class HomeScreen extends StatelessWidget {
             title: 'My Leave Requests',
             onTap: () => Get.toNamed(AdminRoutes.leaveList),
           ),
+          // HR already has All Attendance as a bottom tab.
+          if (employeeC.canViewAllAttendance && !employeeC.isHrManager) ...[
+            const Divider(height: 1),
+            _LinkRow(
+              icon: Icons.groups_rounded,
+              title: 'All Employee Attendance',
+              onTap: () => Get.toNamed(AdminRoutes.allEmployeeAttendance),
+            ),
+          ],
           if (employeeC.isHrManager) ...[
             const Divider(height: 1),
             _LinkRow(

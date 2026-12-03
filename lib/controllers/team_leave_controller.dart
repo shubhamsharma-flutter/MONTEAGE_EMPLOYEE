@@ -33,9 +33,20 @@ class TeamLeaveController extends GetxController {
     };
   }
 
+  /// Leaves waiting on this person come first, then other pending ones, then
+  /// decided ones; newest first within each group.
   List<Data> get filteredLeaves {
-    if (selectedFilter.value == 'Total') return leaves;
-    return leaves.where((l) => statusOf(l) == selectedFilter.value).toList();
+    final shown = selectedFilter.value == 'Total'
+        ? leaves.toList()
+        : leaves.where((l) => statusOf(l) == selectedFilter.value).toList();
+
+    int rank(Data l) => canDecide(l) ? 0 : (statusOf(l) == 'Pending' ? 1 : 2);
+    DateTime from(Data l) => parseLeaveDate(l.fromDate) ?? DateTime(0);
+    shown.sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : from(b).compareTo(from(a));
+    });
+    return shown;
   }
 
   int countFor(String filter) {
@@ -59,9 +70,9 @@ class TeamLeaveController extends GetxController {
 
   String statusOf(Data leave) => overallLeaveStatus(approvalsOf(leave));
 
-  /// A Team Leader, HR Manager or Project Manager can decide on someone else's
-  /// leave while their own approval and the overall status are still pending.
-  bool canDecide(Data leave) {
+  /// Whether this leave still needs this person's approval, whether or not
+  /// it's their turn yet.
+  bool _needsMyApproval(Data leave) {
     final index = approverIndex(box);
     return index != null &&
         (leave.eLeaveAId ?? 0) > 0 &&
@@ -69,6 +80,23 @@ class TeamLeaveController extends GetxController {
         statusOf(leave) == 'Pending' &&
         approvalsOf(leave)[index].status == 'Pending';
   }
+
+  /// Everyone sees a leave as soon as it's applied, but approvals still go in
+  /// order: Team Leader, then Project Manager, then HR Manager. Steps the
+  /// applicant's own role covers are already saved as Approved.
+  String? waitingOn(Data leave) {
+    if (!_needsMyApproval(leave)) return null;
+    final approvals = approvalsOf(leave);
+    for (var i = 0; i < approverIndex(box)!; i++) {
+      if (approvals[i].status != 'Approved') return approvals[i].approver;
+    }
+    return null;
+  }
+
+  /// A Team Leader, HR Manager or Project Manager can decide on someone else's
+  /// leave once every approval before theirs is done.
+  bool canDecide(Data leave) =>
+      _needsMyApproval(leave) && waitingOn(leave) == null;
 
   int get awaitingDecisionCount => leaves.where(canDecide).length;
 
@@ -107,14 +135,19 @@ class TeamLeaveController extends GetxController {
         "Approveby2": approverAt(1),
         "Approveby3": approverAt(2),
       });
-      logLeaveApi('DECISION POST MObeaveApprove\n$payload');
+      logLeaveApi(
+        'DECISION POST $_baseUrl/MObeaveApprove\n${prettyLeaveJson(payload)}',
+      );
 
       final response = await http.post(
         Uri.parse('$_baseUrl/MObeaveApprove'),
         headers: {..._headers, 'Content-Type': 'application/json'},
         body: payload,
       );
-      logLeaveApi('DECISION RESPONSE ${response.statusCode}\n${response.body}');
+      logLeaveApi(
+        'DECISION RESPONSE ${response.statusCode}\n'
+        '${prettyLeaveJson(response.body)}',
+      );
 
       if (response.statusCode != 200) {
         _showError('Server error (${response.statusCode})');
@@ -148,7 +181,7 @@ class TeamLeaveController extends GetxController {
       fetchTeamLeaves();
     } catch (e) {
       _showError('Could not update leave. Please try again.');
-      print('decideLeave error: $e');
+      logLeaveApi('decideLeave error: $e');
     } finally {
       decidingLeaveId.value = null;
     }
@@ -206,13 +239,19 @@ class TeamLeaveController extends GetxController {
     errorMessage.value = '';
     final stopwatch = Stopwatch()..start();
     try {
+      final url = '$_baseUrl/MobTeamEmployeeLeaveList/$_empId';
+      logLeaveApi('TEAM LEAVES GET $url');
       final response = await http
-          .get(
-            Uri.parse('$_baseUrl/MobTeamEmployeeLeaveList/$_empId'),
-            headers: _headers,
-          )
+          .get(Uri.parse(url), headers: _headers)
           .timeout(const Duration(seconds: 20));
       final requestMs = stopwatch.elapsedMilliseconds;
+      // Formatting a large body is slow, so only do it when it gets printed.
+      if (kDebugMode) {
+        logLeaveApi(
+          'TEAM LEAVES RESPONSE ${response.statusCode}\n'
+          '${prettyLeaveJson(response.body)}',
+        );
+      }
 
       if (response.statusCode != 200) {
         _setLoadError('Could not load team leaves (${response.statusCode})');
@@ -245,7 +284,7 @@ class TeamLeaveController extends GetxController {
       return true;
     } catch (e) {
       _setLoadError('Could not load team leaves. Please try again.');
-      print('fetchTeamLeaves error: $e');
+      logLeaveApi('fetchTeamLeaves error: $e');
       return false;
     } finally {
       isLoading.value = false;

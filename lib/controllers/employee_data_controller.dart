@@ -33,6 +33,12 @@ class EmployeeDataController extends GetxController {
   String get contactNo => employee.value?.data?.contactNo ?? "--";
   String get photo => employee.value?.data?.photo ?? "";
   bool get isHrManager => designation.toLowerCase() == "hr manager";
+  bool get isProjectManager =>
+      designation.toLowerCase().replaceAll(RegExp('[^a-z]'), '') ==
+      "projectmanager";
+
+  /// All Employee Attendance (history + today's snapshot).
+  bool get canViewAllAttendance => isHrManager || isProjectManager;
   bool get isSales => designation.toLowerCase().contains("sales");
   bool get hasSalesAccount => SalesApi.storedCId().isNotEmpty;
 

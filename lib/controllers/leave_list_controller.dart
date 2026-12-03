@@ -36,7 +36,27 @@ const List<String> leaveStatusFilters = [
 ];
 
 void logLeaveApi(String message) {
-  if (kDebugMode) debugPrint('[LeaveAPI] $message');
+  if (!kDebugMode) return;
+  // Android's log cuts lines off around 1000 characters, so long responses
+  // are printed in pieces. Every piece is tagged so the console can filter on
+  // [LeaveAPI].
+  const chunk = 800;
+  for (final line in message.split('\n')) {
+    for (var i = 0; i < line.length || i == 0; i += chunk) {
+      final end = (i + chunk).clamp(0, line.length);
+      debugPrint('[LeaveAPI] ${line.substring(i, end)}');
+    }
+  }
+}
+
+/// Indents a JSON body for the debug console; returns it as is if it isn't
+/// JSON.
+String prettyLeaveJson(String body) {
+  try {
+    return const JsonEncoder.withIndent('  ').convert(jsonDecode(body));
+  } catch (_) {
+    return body;
+  }
 }
 
 /// Index of the approval a designation signs: 0 = Team Leader, 1 = Project

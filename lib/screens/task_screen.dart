@@ -201,13 +201,14 @@ void _showDescriptionDialog(
   );
 }
 
-void _showProgressUpdateDialog(
+// The received API sends "0001-01-01T00:00:00" when there is no date.
+String _realDate(String date) => date.startsWith('0001') ? '' : date;
+
+void _showProgressHistoryDialog(
   BuildContext context,
-  String title, {
-  String? progress,
-  String? updateDate,
-  String? description,
-}) {
+  String title,
+  List<ProgressEntry> entries,
+) {
   Widget row(IconData icon, String label, String value) {
     return Padding(
       padding: EdgeInsets.only(bottom: 12.h),
@@ -271,16 +272,43 @@ void _showProgressUpdateDialog(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if ((progress ?? '').isNotEmpty)
-                      row(Icons.donut_large_rounded, 'Progress', '$progress%'),
-                    if ((updateDate ?? '').isNotEmpty)
+                    for (var i = 0; i < entries.length; i++) ...[
+                      if (i > 0) Divider(color: _kBorder, height: 20.h),
+                      if (entries.length > 1)
+                        Padding(
+                          padding: EdgeInsets.only(bottom: 10.h),
+                          child: Text(
+                            [
+                              'Update ${entries.length - i}',
+                              if (i == 0) '(latest)',
+                              if (entries[i].author.isNotEmpty)
+                                '· ${entries[i].author}',
+                            ].join(' '),
+                            style: GoogleFonts.inter(
+                              fontSize: 12.sp,
+                              fontWeight: FontWeight.w700,
+                              color: _kTextPrimary,
+                            ),
+                          ),
+                        ),
+                      if (entries[i].progress.isNotEmpty)
+                        row(
+                          Icons.donut_large_rounded,
+                          'Progress',
+                          '${entries[i].progress}%',
+                        ),
+                      if (_realDate(entries[i].date).isNotEmpty)
+                        row(
+                          Icons.event_rounded,
+                          'Updated On',
+                          _fmtDate(entries[i].date),
+                        ),
                       row(
-                        Icons.event_rounded,
-                        'Updated On',
-                        _fmtDate(updateDate),
+                        Icons.notes_rounded,
+                        'Description',
+                        entries[i].description,
                       ),
-                    if ((description ?? '').isNotEmpty)
-                      row(Icons.notes_rounded, 'Description', description!),
+                    ],
                   ],
                 ),
               ),
@@ -1015,7 +1043,8 @@ class TaskScreen extends GetView<TaskController> {
 
   bool get _isProjectManager => _isCurrentUserProjectManager();
   bool get _isTeamLeader => _designation == 'teamleader';
-  bool get _isDeveloper => _designation == 'developer';
+  // Any developer title ("UI/UX Developer", "Flutter Developer", ...).
+  bool get _isDeveloper => _designation.contains('developer');
 
   @override
   Widget build(BuildContext context) {
@@ -1034,7 +1063,7 @@ class TaskScreen extends GetView<TaskController> {
         _MyProjectsTab(canAssignToTl: isPM, canUpdateStatus: isPM, isPM: isPM),
       if (!isDev) _GivenProjectsTab(canUpdate: true),
       if (!isPM)
-        _ReceivedProjectsTab(canAssign: isTL, canUpdate: isTL || isDev),
+        _ReceivedProjectsTab(canAssign: isTL, canUpdate: !isPM),
     ];
 
     return DefaultTabController(
@@ -1170,6 +1199,11 @@ class _MyProjectsTabState extends State<_MyProjectsTab> {
   final _searchCtrl = TextEditingController();
   String _query = '';
   String? _statusFilter;
+  // null = all, true = assigned only, false = unassigned only.
+  bool? _assignedFilter;
+
+  // ProAssName lists who the project is assigned to; empty means unassigned.
+  static bool _isAssigned(ProjectModel p) => p.assignedTo.trim().isNotEmpty;
 
   @override
   void dispose() {
@@ -1207,8 +1241,14 @@ class _MyProjectsTabState extends State<_MyProjectsTab> {
             _projectStatusBucket(p.projectStatus) != _statusFilter) {
           return false;
         }
+        if (_assignedFilter != null && _isAssigned(p) != _assignedFilter) {
+          return false;
+        }
         return true;
       }).toList();
+
+      final assignedCount = _c.projects.where(_isAssigned).length;
+      final unassignedCount = _c.projects.length - assignedCount;
 
       return Column(
         children: [
@@ -1218,6 +1258,38 @@ class _MyProjectsTabState extends State<_MyProjectsTab> {
               controller: _searchCtrl,
               hint: 'Search projects...',
               onChanged: (v) => setState(() => _query = v),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _StatSummaryCard(
+                    label: 'Unassigned',
+                    count: unassignedCount,
+                    color: _kDanger,
+                    icon: Icons.assignment_late_rounded,
+                    selected: _assignedFilter == false,
+                    onTap: () => setState(() {
+                      _assignedFilter = _assignedFilter == false ? null : false;
+                    }),
+                  ),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: _StatSummaryCard(
+                    label: 'Assigned',
+                    count: assignedCount,
+                    color: _kSuccess,
+                    icon: Icons.assignment_ind_rounded,
+                    selected: _assignedFilter == true,
+                    onTap: () => setState(() {
+                      _assignedFilter = _assignedFilter == true ? null : true;
+                    }),
+                  ),
+                ),
+              ],
             ),
           ),
           SizedBox(height: 10.h),
@@ -2189,6 +2261,139 @@ class _CardActionButton extends StatelessWidget {
   }
 }
 
+// ── Latest progress update box ───────────────────────────────────────────────
+
+// Every update for [tokenId] from the controller's history; falls back to the
+// single update on the row itself when the history has none.
+List<ProgressEntry> _progressEntries(
+  String? tokenId, {
+  required String description,
+  required String progress,
+  required String date,
+}) {
+  final token = (tokenId ?? '').trim();
+  if (token.isNotEmpty && Get.isRegistered<TaskController>()) {
+    final history = Get.find<TaskController>().progressHistory[token];
+    if (history != null && history.isNotEmpty) return history;
+  }
+  if (description.isEmpty) return const [];
+  return [
+    ProgressEntry(description: description, progress: progress, date: date),
+  ];
+}
+
+class _ProgressUpdatesBox extends StatelessWidget {
+  final String heading;
+  final String dialogTitle;
+  final List<ProgressEntry> entries;
+  const _ProgressUpdatesBox({
+    required this.heading,
+    required this.dialogTitle,
+    required this.entries,
+  });
+
+  Widget _entry(ProgressEntry e) {
+    final date = _realDate(e.date);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (e.author.isNotEmpty) ...[
+          Text(
+            e.author,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.inter(
+              fontSize: 11.sp,
+              fontWeight: FontWeight.w600,
+              color: _kTextSecondary,
+            ),
+          ),
+          SizedBox(height: 2.h),
+        ],
+        Text(
+          e.description,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: GoogleFonts.inter(fontSize: 12.sp, color: _kTextPrimary),
+        ),
+        SizedBox(height: 8.h),
+        Wrap(
+          spacing: 8.w,
+          runSpacing: 6.h,
+          children: [
+            _MetaChip(
+              icon: Icons.donut_large_rounded,
+              label: 'Progress',
+              value: e.progress.isNotEmpty ? '${e.progress}%' : '—',
+              highlight: true,
+            ),
+            if (date.isNotEmpty)
+              _MetaChip(
+                icon: Icons.update_rounded,
+                label: 'Updated',
+                value: _fmtDate(date),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _showProgressHistoryDialog(context, dialogTitle, entries),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(10.w),
+        decoration: BoxDecoration(
+          color: _kBrand.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(10.r),
+          border: Border.all(color: _kBrand.withValues(alpha: 0.15)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 14.sp,
+                  color: _kBrand,
+                ),
+                SizedBox(width: 6.w),
+                Expanded(
+                  child: Text(
+                    entries.length > 1
+                        ? '$heading (${entries.length})'
+                        : heading,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 11.sp,
+                      fontWeight: FontWeight.w700,
+                      color: _kBrand,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            for (var i = 0; i < entries.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  color: _kBrand.withValues(alpha: 0.15),
+                  height: 16.h,
+                ),
+              if (i == 0) SizedBox(height: 6.h),
+              _entry(entries[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ── Received Card ─────────────────────────────────────────────────────────────
 
 class _ReceivedCard extends StatelessWidget {
@@ -2231,6 +2436,12 @@ class _ReceivedCard extends StatelessWidget {
     final status = item.aStatus ?? '';
     final priority = item.priority ?? '';
     final person = item.employeeName ?? '';
+    final updates = _progressEntries(
+      item.tokenId,
+      description: item.empDescription?.trim() ?? '',
+      progress: item.progress?.trim() ?? '',
+      date: item.progressUpdateDate?.trim() ?? '',
+    );
 
     return _CardShell(
       accentColor: _statusColor(status),
@@ -2291,6 +2502,15 @@ class _ReceivedCard extends StatelessWidget {
                 Expanded(child: _PersonRow(name: person)),
                 if (priority.isNotEmpty) _PriorityPill(priority: priority),
               ],
+            ),
+          ],
+          if (updates.isNotEmpty) ...[
+            SizedBox(height: 10.h),
+            _ProgressUpdatesBox(
+              heading: 'Your updates',
+              dialogTitle:
+                  item.taskTittle ?? item.projectName ?? 'Progress Updates',
+              entries: updates,
             ),
           ],
           if (canAssign) ...[
@@ -2553,13 +2773,13 @@ class TaskWorkCard extends StatelessWidget {
     final priority = task.priority ?? '';
     final person = task.employeeName ?? '';
 
-    final progress = task.progress?.toString().trim() ?? '';
-    final empDescription = task.empDescription?.toString().trim() ?? '';
-    final progressUpdateDate = task.progressUpdateDate?.toString().trim() ?? '';
-    final hasProgressUpdate =
-        progress.isNotEmpty ||
-        empDescription.isNotEmpty ||
-        progressUpdateDate.isNotEmpty;
+    // Progress is only shown once the employee has written an update.
+    final updates = _progressEntries(
+      task.tokenId,
+      description: task.empDescription?.toString().trim() ?? '',
+      progress: task.progress?.toString().trim() ?? '',
+      date: task.progressUpdateDate?.toString().trim() ?? '',
+    );
 
     return _CardShell(
       accentColor: _statusColor(status),
@@ -2619,24 +2839,18 @@ class TaskWorkCard extends StatelessWidget {
               ],
             ),
           ],
-          if (hasProgressUpdate) ...[
+          if (updates.isNotEmpty) ...[
             SizedBox(height: 10.h),
-            GestureDetector(
-              onTap: () => _showProgressUpdateDialog(
-                context,
-                task.projectName ?? task.taskTittle ?? 'Progress Update',
-                progress: progress,
-                updateDate: progressUpdateDate,
-                description: empDescription,
-              ),
-              child: _MetaChip(
-                icon: Icons.donut_large_rounded,
-                label: 'Progress',
-                value: progress.isNotEmpty
-                    ? '$progress% · View update'
-                    : 'View update',
-                highlight: true,
-              ),
+            _ProgressUpdatesBox(
+              // A PM's card can also carry updates from the TL's developers.
+              heading: updates.any((e) => e.author.isNotEmpty)
+                  ? 'Team updates'
+                  : person.isNotEmpty
+                  ? 'Updates from $person'
+                  : 'Updates',
+              dialogTitle:
+                  task.projectName ?? task.taskTittle ?? 'Progress Updates',
+              entries: updates,
             ),
           ],
           if (canUpdate) ...[
@@ -3073,61 +3287,16 @@ class _AssignTaskSheetState extends State<_AssignTaskSheet> {
                     ),
                   );
                 }
-                return Container(
-                  padding: EdgeInsets.symmetric(horizontal: 14.w),
-                  decoration: BoxDecoration(
-                    color: _kSurface,
-                    borderRadius: BorderRadius.circular(12.r),
-                    border: Border.all(color: _kBorder),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      value:
-                          _c.boundEmployees.any(
-                            (e) => e.employeeId == _selectedEmpId,
-                          )
-                          ? _selectedEmpId
-                          : null,
-                      isExpanded: true,
-                      icon: const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: _kTextMuted,
-                      ),
-                      hint: Text(
-                        'Select employee',
-                        style: GoogleFonts.inter(
-                          fontSize: 13.sp,
-                          color: AppColor.borderStrong,
-                        ),
-                      ),
-                      style: GoogleFonts.inter(
-                        fontSize: 14.sp,
-                        color: _kTextPrimary,
-                      ),
-                      items: _c.boundEmployees
-                          .where((e) => e.employeeId != null)
-                          .map(
-                            (e) => DropdownMenuItem<int>(
-                              value: e.employeeId,
-                              child: Text(
-                                e.employeeName ?? 'ID ${e.employeeId}',
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (v) {
-                        setState(() {
-                          _selectedEmpId = v;
-                          _selectedEmpName = _c.boundEmployees
-                              .firstWhere(
-                                (e) => e.employeeId == v,
-                                orElse: () => empdrop.Data(),
-                              )
-                              .employeeName;
-                        });
-                      },
-                    ),
-                  ),
+                return _EmployeeSearchField(
+                  employees: _c.boundEmployees
+                      .where((e) => e.employeeId != null)
+                      .toList(),
+                  selectedId: _selectedEmpId,
+                  hint: 'Select employee',
+                  onSelected: (e) => setState(() {
+                    _selectedEmpId = e.employeeId;
+                    _selectedEmpName = e.employeeName;
+                  }),
                 );
               }),
             SizedBox(height: 14.h),
@@ -3211,6 +3380,200 @@ class _AssignTaskSheetState extends State<_AssignTaskSheet> {
                         ),
                 ),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Searchable employee picker ──────────────────────────────────────────────
+
+// Looks like the other sheet fields; tapping opens a searchable list.
+class _EmployeeSearchField extends StatelessWidget {
+  final List<empdrop.Data> employees;
+  final int? selectedId;
+  final String hint;
+  final ValueChanged<empdrop.Data> onSelected;
+  const _EmployeeSearchField({
+    required this.employees,
+    required this.selectedId,
+    required this.hint,
+    required this.onSelected,
+  });
+
+  Future<void> _open(BuildContext context) async {
+    final picked = await showModalBottomSheet<empdrop.Data>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) =>
+          _EmployeeSearchSheet(employees: employees, selectedId: selectedId),
+    );
+    if (picked != null) onSelected(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = employees
+        .where((e) => e.employeeId == selectedId)
+        .firstOrNull;
+    final name = selected?.employeeName ?? '';
+
+    return GestureDetector(
+      onTap: () => _open(context),
+      child: Container(
+        height: 48.h,
+        padding: EdgeInsets.symmetric(horizontal: 14.w),
+        decoration: BoxDecoration(
+          color: _kSurface,
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(color: _kBorder),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.person_search_rounded, size: 20.sp, color: _kTextMuted),
+            SizedBox(width: 10.w),
+            Expanded(
+              child: Text(
+                name.isNotEmpty ? name : hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: name.isNotEmpty ? 14.sp : 13.sp,
+                  color: name.isNotEmpty
+                      ? _kTextPrimary
+                      : AppColor.borderStrong,
+                ),
+              ),
+            ),
+            const Icon(Icons.keyboard_arrow_down_rounded, color: _kTextMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EmployeeSearchSheet extends StatefulWidget {
+  final List<empdrop.Data> employees;
+  final int? selectedId;
+  const _EmployeeSearchSheet({required this.employees, this.selectedId});
+
+  @override
+  State<_EmployeeSearchSheet> createState() => _EmployeeSearchSheetState();
+}
+
+class _EmployeeSearchSheetState extends State<_EmployeeSearchSheet> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _query.trim().toLowerCase();
+    final results = query.isEmpty
+        ? widget.employees
+        : widget.employees.where((e) {
+            final haystack = '${e.employeeName ?? ''} ${e.designation ?? ''}'
+                .toLowerCase();
+            return haystack.contains(query);
+          }).toList();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75,
+        ),
+        decoration: BoxDecoration(
+          color: _kBg,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
+        ),
+        padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Select employee',
+              style: GoogleFonts.inter(
+                fontSize: 15.sp,
+                fontWeight: FontWeight.w700,
+                color: _kTextPrimary,
+              ),
+            ),
+            SizedBox(height: 12.h),
+            SearchField(
+              controller: _searchCtrl,
+              hint: 'Search employee...',
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            SizedBox(height: 8.h),
+            Flexible(
+              child: results.isEmpty
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(vertical: 24.h),
+                      child: Center(
+                        child: Text(
+                          'No employees match "${_query.trim()}"',
+                          style: GoogleFonts.inter(
+                            fontSize: 13.sp,
+                            color: _kTextMuted,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: results.length,
+                      itemBuilder: (_, i) {
+                        final e = results[i];
+                        final selected = e.employeeId == widget.selectedId;
+                        final designation = (e.designation ?? '')
+                            .toString()
+                            .trim();
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 4.w,
+                          ),
+                          title: Text(
+                            e.employeeName ?? 'ID ${e.employeeId}',
+                            style: GoogleFonts.inter(
+                              fontSize: 14.sp,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected ? _kBrand : _kTextPrimary,
+                            ),
+                          ),
+                          subtitle: designation.isEmpty
+                              ? null
+                              : Text(
+                                  designation,
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12.sp,
+                                    color: _kTextMuted,
+                                  ),
+                                ),
+                          trailing: selected
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  color: _kBrand,
+                                  size: 20.sp,
+                                )
+                              : null,
+                          onTap: () => Navigator.of(context).pop(e),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
