@@ -1043,14 +1043,14 @@ class TaskScreen extends GetView<TaskController> {
 
   bool get _isProjectManager => _isCurrentUserProjectManager();
   bool get _isTeamLeader => _designation == 'teamleader';
-  // Any developer title ("UI/UX Developer", "Flutter Developer", ...).
-  bool get _isDeveloper => _designation.contains('developer');
 
   @override
   Widget build(BuildContext context) {
     final isPM = _isProjectManager;
     final isTL = _isTeamLeader;
-    final isDev = _isDeveloper;
+    // Hierarchy: PM → Team Leader → everyone else (Developer, UI/UX, Content
+    // Writer, SEO, Sales, Trainee, ...), who only receive and update tasks.
+    final isDev = !isPM && !isTL;
 
     final tabs = <Tab>[
       if (!isDev) const Tab(text: 'My Projects'),

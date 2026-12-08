@@ -91,6 +91,10 @@ class TaskController extends GetxController {
   bool get _isTeamLeader => _normalizedDesignation == 'teamleader';
   bool get _isProjectManager => _normalizedDesignation == 'projectmanager';
 
+  // Everyone below Team Leader (Developer, UI/UX, Content Writer, SEO, Sales,
+  // ...) only receives tasks: no My Projects or Given lists.
+  bool get isTaskMember => !_isTeamLeader && !_isProjectManager;
+
   // ── API URLs ───────────────────────────────────────────────────────────────
   String get _projectsUrl => _isTeamLeader
       ? '$_apiBase/MobProjectAllocateTL/${empid.value}'
@@ -116,6 +120,7 @@ class TaskController extends GetxController {
   }
 
   Future<void> fetchProjects() async {
+    if (isTaskMember) return;
     try {
       isLoading(true);
       errorMessage('');
@@ -145,6 +150,7 @@ class TaskController extends GetxController {
   }
 
   Future<void> fetchTaskWorks() async {
+    if (isTaskMember) return;
     try {
       isTaskWorksLoading(true);
       taskWorksError('');

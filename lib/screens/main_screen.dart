@@ -38,9 +38,7 @@ void initState() {
   // Register controllers first
   if (!Get.isRegistered<EmployeeDataController>()) Get.put(EmployeeDataController());
   final employeeC = Get.find<EmployeeDataController>();
-  final isSalesUser = !employeeC.isHrManager && employeeC.isSalesUser;
-
-  if (!isSalesUser && !Get.isRegistered<TaskController>()) Get.put(TaskController());
+  if (!Get.isRegistered<TaskController>()) Get.put(TaskController());
   if (!Get.isRegistered<EmployeeProfileController>()) Get.put(EmployeeProfileController(), permanent: true);
   if (!Get.isRegistered<HomeController>()) Get.put(HomeController());
 
@@ -62,13 +60,12 @@ void initState() {
   } else {
     _screens = [
       HomeScreen(),
-      // Sales users have no Tasks tab; keep the slot so tab ids stay fixed.
-      isSalesUser ? const SizedBox.shrink() : TaskScreen(),
+      TaskScreen(),
       CalendarScreen(),
       EmployeeProfileScreen(),
     ];
   }
-  _visibleTabs = isSalesUser ? const [0, 2, 3] : const [0, 1, 2, 3];
+  _visibleTabs = const [0, 1, 2, 3];
 
   // Check if a specific tab was requested
   final args = Get.arguments;

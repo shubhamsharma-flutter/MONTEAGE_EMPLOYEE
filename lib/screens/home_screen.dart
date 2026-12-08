@@ -113,9 +113,7 @@ class HomeScreen extends StatelessWidget {
                             _buildShortcuts(),
                             SizedBox(height: 20.h),
                             _buildMonthSummary(),
-                            if (!employeeC.isHrManager &&
-                                !employeeC.isSalesUser &&
-                                _taskC != null) ...[
+                            if (!employeeC.isHrManager && _taskC != null) ...[
                               SizedBox(height: 20.h),
                               const AppSectionTitle(title: 'My work'),
                               SizedBox(height: 10.h),
@@ -441,6 +439,44 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildWorkSummary(TaskController taskC) {
+    // Members only receive tasks, so show where their received work stands.
+    if (taskC.isTaskMember) {
+      return Obx(() {
+        int count(String status) => taskC.receivedWorks
+            .where((w) => (w.aStatus ?? '').trim().toLowerCase() == status)
+            .length;
+        return AppCard(
+          onTap: _openTasks,
+          padding: EdgeInsets.symmetric(vertical: 14.h),
+          child: Row(
+            children: [
+              Expanded(
+                child: _MonthStat(
+                  label: 'Received',
+                  value: taskC.receivedWorks.length,
+                  color: AppColor.primary,
+                ),
+              ),
+              Expanded(
+                child: _MonthStat(
+                  label: 'Pending',
+                  value: count('pending'),
+                  color: AppColor.danger,
+                ),
+              ),
+              Expanded(
+                child: _MonthStat(
+                  label: 'Completed',
+                  value: count('completed'),
+                  color: AppColor.success,
+                ),
+              ),
+            ],
+          ),
+        );
+      });
+    }
+
     return Obx(
       () => AppCard(
         onTap: _openTasks,
