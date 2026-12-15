@@ -7,6 +7,7 @@ import 'package:get_storage/get_storage.dart' hide Data;
 import 'package:http/http.dart' as http;
 
 import '../models/teameleavemodel.dart';
+import '../utils/api_error.dart';
 import 'leave_list_controller.dart';
 
 class TeamLeaveController extends GetxController {
@@ -65,7 +66,6 @@ class TeamLeaveController extends GetxController {
       leave.approveStatus2,
       leave.approveby2,
     ),
-    LeaveApproval.fromApi('HR Manager', leave.approveStatus3, leave.approveby3),
   ];
 
   String statusOf(Data leave) => overallLeaveStatus(approvalsOf(leave));
@@ -74,16 +74,16 @@ class TeamLeaveController extends GetxController {
   /// it's their turn yet.
   bool _needsMyApproval(Data leave) {
     final index = approverIndex(box);
-    return index != null &&
+    return decidesLeaves(index) &&
         (leave.eLeaveAId ?? 0) > 0 &&
         leave.employeeId?.toString() != _empId &&
         statusOf(leave) == 'Pending' &&
-        approvalsOf(leave)[index].status == 'Pending';
+        approvalsOf(leave)[index!].status == 'Pending';
   }
 
   /// Everyone sees a leave as soon as it's applied, but approvals still go in
-  /// order: Team Leader, then Project Manager, then HR Manager. Steps the
-  /// applicant's own role covers are already saved as Approved.
+  /// order: Team Leader, then Project Manager. Steps the applicant's own role
+  /// covers are already saved as Approved.
   String? waitingOn(Data leave) {
     if (!_needsMyApproval(leave)) return null;
     final approvals = approvalsOf(leave);
@@ -93,8 +93,8 @@ class TeamLeaveController extends GetxController {
     return null;
   }
 
-  /// A Team Leader, HR Manager or Project Manager can decide on someone else's
-  /// leave once every approval before theirs is done.
+  /// A Team Leader or Project Manager can decide on someone else's leave once
+  /// every approval before theirs is done. HR only views.
   bool canDecide(Data leave) =>
       _needsMyApproval(leave) && waitingOn(leave) == null;
 
@@ -108,7 +108,7 @@ class TeamLeaveController extends GetxController {
     decidingLeaveId.value = leaveId;
     try {
       // The API overwrites all three approval slots, so reload first to avoid
-      // wiping a decision HR or the Project Manager made after this list loaded.
+      // wiping a decision another approver made after this list loaded.
       if (!await fetchTeamLeaves()) return;
 
       final latest = leaves.firstWhereOrNull((l) => l.eLeaveAId == leaveId);
@@ -117,7 +117,7 @@ class TeamLeaveController extends GetxController {
         return;
       }
 
-      // Only this person's approval changes; the other two are sent back as is.
+      // Only this person's approval changes; the others are sent back as is.
       final index = approverIndex(box)!;
       final approvals = approvalsOf(latest);
       final name = (box.read('EmployeeName') ?? '').toString().trim();
@@ -130,10 +130,10 @@ class TeamLeaveController extends GetxController {
         "ELeaveAId": leaveId,
         "ApproveStatus1": statusAt(0),
         "ApproveStatus2": statusAt(1),
-        "ApproveStatus3": statusAt(2),
+        "ApproveStatus3": latest.approveStatus3,
         "Approveby1": approverAt(0),
         "Approveby2": approverAt(1),
-        "Approveby3": approverAt(2),
+        "Approveby3": latest.approveby3,
       });
       logLeaveApi(
         'DECISION POST $_baseUrl/MObeaveApprove\n${prettyLeaveJson(payload)}',
@@ -150,13 +150,13 @@ class TeamLeaveController extends GetxController {
       );
 
       if (response.statusCode != 200) {
-        _showError('Server error (${response.statusCode})');
+        _showError(apiErrorMessage(response.body));
         return;
       }
 
       final body = jsonDecode(response.body);
       if (body['statuscode'] != 200) {
-        _showError((body['message'] ?? 'Action failed.').toString());
+        _showError(apiErrorMessage(body['message']));
         return;
       }
 
@@ -173,14 +173,12 @@ class TeamLeaveController extends GetxController {
       latest
         ..approveStatus1 = statusAt(0)
         ..approveStatus2 = statusAt(1)
-        ..approveStatus3 = statusAt(2)
         ..approveby1 = approverAt(0)
-        ..approveby2 = approverAt(1)
-        ..approveby3 = approverAt(2);
+        ..approveby2 = approverAt(1);
       leaves.refresh();
       fetchTeamLeaves();
     } catch (e) {
-      _showError('Could not update leave. Please try again.');
+      _showError(apiErrorMessage(e));
       logLeaveApi('decideLeave error: $e');
     } finally {
       decidingLeaveId.value = null;
@@ -254,7 +252,7 @@ class TeamLeaveController extends GetxController {
       }
 
       if (response.statusCode != 200) {
-        _setLoadError('Could not load team leaves (${response.statusCode})');
+        _setLoadError(apiErrorMessage(response.body));
         return false;
       }
 
@@ -283,7 +281,7 @@ class TeamLeaveController extends GetxController {
       box.write(_cacheKey, applied.map((l) => l.toJson()).toList());
       return true;
     } catch (e) {
-      _setLoadError('Could not load team leaves. Please try again.');
+      _setLoadError(apiErrorMessage(e));
       logLeaveApi('fetchTeamLeaves error: $e');
       return false;
     } finally {

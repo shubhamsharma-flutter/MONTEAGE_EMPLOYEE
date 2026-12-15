@@ -255,6 +255,7 @@ class _ApiResult {
 }
 */
 import 'package:monteage_employee/utils/constants/color_constants.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 import 'dart:convert';
 import 'dart:io';
@@ -286,9 +287,8 @@ class MarkFaceAttendanceController extends GetxController {
 
   // API URLs
   final String attendanceUrl =
-      "http://att.monteage.co.in/attendance/api/attendance/mark/";
-  final String profileApi =
-      "http://att.monteage.co.in/attendance/api/auth/profile/";
+      "https://att.monteage.co.in/api/attendance/mark/";
+  final String profileApi = "https://att.monteage.co.in/api/auth/profile/";
 
   // Employee Identifiers
   String get _employeeId => (box.read("employee_id") ?? "").toString().trim();
@@ -446,7 +446,7 @@ class MarkFaceAttendanceController extends GetxController {
       );
       debugPrint(_profileUri.toString());
       if (res.statusCode != 200) {
-        _snackError("Error", "Profile check failed (HTTP ${res.statusCode})");
+        _snackError("Error", apiErrorMessage(res.body));
         return false;
       }
 
@@ -468,7 +468,7 @@ class MarkFaceAttendanceController extends GetxController {
 
       return true;
     } catch (e) {
-      _snackError("Error", "Face check failed: $e");
+      _snackError("Error", apiErrorMessage(e));
       return false;
     }
   }
@@ -552,17 +552,11 @@ class MarkFaceAttendanceController extends GetxController {
       if (result.statusCode == 200 || result.statusCode == 201) {
         _snackSuccess("Attendance marked successfully!");
       } else {
-        final msg =
-            (result.json?["message"] ??
-                    result.json?["detail"] ??
-                    result.json?["error"] ??
-                    result.rawBody)
-                .toString();
-        _snackError("Failed", "(${result.statusCode}) $msg");
+        _snackError("Failed", apiErrorMessage(result.rawBody));
       }
     } catch (e) {
       debugPrint("EXCEPTION : $e");
-      _snackError("Error", "Submit failed: $e");
+      _snackError("Error", apiErrorMessage(e));
     } finally {
       isSubmittingAttendance.value = false;
     }

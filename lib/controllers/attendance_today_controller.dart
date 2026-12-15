@@ -6,13 +6,14 @@ import 'package:http/http.dart' as http;
 import 'package:geocoding/geocoding.dart' as geo;
 
 import '../models/attendance_today.dart';
+import '../utils/api_error.dart';
 
 class AttendanceTodayController extends GetxController {
   final box = GetStorage();
 
   final String baseUrl = "http://att.monteage.co.in/";
-  final String todayApi = "http://att.monteage.co.in/attendance/api/attendance/today/";
-  final String refreshApi = "http://att.monteage.co.in/attendance/api/auth/refresh/";
+  final String todayApi = "https://att.monteage.co.in/api/attendance/today/";
+  final String refreshApi = "https://att.monteage.co.in/api/auth/refresh/";
 
   final isLoading = false.obs;
   final Rxn<AttendanceToday> today = Rxn<AttendanceToday>();
@@ -21,16 +22,15 @@ class AttendanceTodayController extends GetxController {
   String get _access => (box.read("access_token") ?? "").toString().trim();
   String get _refresh => (box.read("refresh_token") ?? "").toString().trim();
   String get _employeeId => (box.read("employee_id") ?? "").toString().trim();
-  String get _employeeCode => (box.read("employee_code") ?? "").toString().trim();
+  String get _employeeCode =>
+      (box.read("employee_code") ?? "").toString().trim();
 
   Uri get _todayUri {
     final identifier = _employeeCode.isNotEmpty ? _employeeCode : _employeeId;
     if (identifier.isEmpty) return Uri.parse(todayApi);
-    return Uri.parse(todayApi).replace(
-      queryParameters: {
-        'employee_id': identifier,
-      },
-    );
+    return Uri.parse(
+      todayApi,
+    ).replace(queryParameters: {'employee_id': identifier});
   }
 
   @override
@@ -63,20 +63,9 @@ class AttendanceTodayController extends GetxController {
       }
 
       // ✅ 401 no longer forces logout
-      if (res.statusCode == 401) {
-        Get.snackbar(
-          "Error",
-          "Unable to load today's attendance. Please try again.",
-          snackPosition: SnackPosition.TOP,
-          backgroundColor: Colors.red,
-          colorText: Colors.white,
-        );
-        return;
-      }
-
       Get.snackbar(
         "Error",
-        "Failed (HTTP ${res.statusCode})",
+        apiErrorMessage(res.body),
         snackPosition: SnackPosition.TOP,
         backgroundColor: Colors.red,
         colorText: Colors.white,
@@ -105,7 +94,9 @@ class AttendanceTodayController extends GetxController {
 
     try {
       final address = await _getAddressFromCoordinates(
-          location.latitude!, location.longitude!);
+        location.latitude!,
+        location.longitude!,
+      );
       resolvedAddress.value = address;
     } catch (e) {
       resolvedAddress.value = "Address not found";
@@ -113,10 +104,12 @@ class AttendanceTodayController extends GetxController {
   }
 
   Future<String> _getAddressFromCoordinates(
-      double latitude, double longitude) async {
+    double latitude,
+    double longitude,
+  ) async {
     try {
-      List<geo.Placemark> placemarks =
-          await geo.Geocoding().placemarkFromCoordinates(latitude, longitude);
+      List<geo.Placemark> placemarks = await geo.Geocoding()
+          .placemarkFromCoordinates(latitude, longitude);
       geo.Placemark place = placemarks[0];
       return "${place.name}, ${place.locality}, ${place.country}";
     } catch (e) {
@@ -125,25 +118,7 @@ class AttendanceTodayController extends GetxController {
   }
 
   Future<http.Response> _authorizedGet(Uri uri) async {
-    final res = await http.get(
-      uri,
-      headers: {
-       
-        "Accept": "application/json",
-      },
-    );
-
-    if (res.statusCode != 401) return res;
-
-   
-
-    return http.get(
-      uri,
-      headers: {
-       
-        "Accept": "application/json",
-      },
-    );
+    return http.get(uri, headers: {"Accept": "application/json"});
   }
 
   Future<bool> _refreshToken() async {

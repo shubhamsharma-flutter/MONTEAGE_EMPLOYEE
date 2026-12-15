@@ -71,6 +71,29 @@ class SalesLead {
     );
   }
 
+  /// Same keys as the API, so [SalesLead.fromJson] reads it back.
+  Map<String, dynamic> toJson() => {
+    'LeadsId': leadsId,
+    'CourseId': courseId,
+    'CourseName': courseName,
+    'Organizationname': organizationName,
+    'Contactname': contactName,
+    'LMobile': mobile,
+    'AlternateMobile': alternateMobile,
+    'LEmail': email,
+    'AlternateEmail': alternateEmail,
+    'OrgAddress': orgAddress,
+    'CurruntAddrs': currentAddress,
+    'Leadlatitude': latitude,
+    'Leadlongitude': longitude,
+    'LFollowupdate': followupDate,
+    'LRemarks': remarks,
+    'LAction': action,
+    'LSubstatus': subStatus,
+    'Createdate': createDate,
+    'Updatedate': updateDate,
+  };
+
   bool get hasLocation =>
       double.tryParse(latitude) != null &&
       double.tryParse(longitude) != null &&

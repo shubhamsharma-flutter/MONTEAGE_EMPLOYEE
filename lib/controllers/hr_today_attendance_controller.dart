@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import '../models/hr_today_attendance_model.dart';
+import '../utils/api_error.dart';
 
 class HrTodayAttendanceController extends GetxController {
   var attendanceData = <HrTodayAttendanceModel>[].obs;
@@ -17,7 +18,7 @@ class HrTodayAttendanceController extends GetxController {
   }
 
   Future<void> fetchAttendance() async {
-    const url = "http://att.monteage.co.in/attendance/api/employees/";
+    const url = "https://att.monteage.co.in/api/employees/";
 
     try {
       isLoading.value = true;
@@ -32,11 +33,10 @@ class HrTodayAttendanceController extends GetxController {
         attendanceData.value = parsed.results;
         count.value = parsed.count;
       } else {
-        errorMessage.value =
-            "Failed to load attendance. Status code: ${response.statusCode}";
+        errorMessage.value = apiErrorMessage(response.body);
       }
     } catch (e) {
-      errorMessage.value = "Error fetching attendance data: $e";
+      errorMessage.value = apiErrorMessage(e);
     } finally {
       isLoading.value = false;
     }

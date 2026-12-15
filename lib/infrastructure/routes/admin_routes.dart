@@ -281,7 +281,7 @@ GetPage(
   name: salesHome,
   page: () => const SalesHomeScreen(),
   transition: Transition.rightToLeft,
-  binding: SalesBinding(),
+  binding: SalesBinding(refresh: true),
 ),
 
 GetPage(

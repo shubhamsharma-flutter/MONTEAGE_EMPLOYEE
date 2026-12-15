@@ -7,15 +7,14 @@ import 'package:intl/intl.dart';
 
 import '../models/profile_model.dart';
 import '../screens/FaceRegisterScreen.dart';
+import '../utils/api_error.dart';
 
 class EmployeeProfileController extends GetxController {
   final box = GetStorage();
 
   final String baseUrl = "http://att.monteage.co.in/";
-  final String profileApi =
-      "http://att.monteage.co.in/attendance/api/auth/profile/";
-  final String refreshApi =
-      "http://att.monteage.co.in/attendance/api/auth/refresh/";
+  final String profileApi = "https://att.monteage.co.in/api/auth/profile/";
+  final String refreshApi = "https://att.monteage.co.in/api/auth/refresh/";
 
   final isLoading = false.obs;
   final Rxn<ProfileModel> profile = Rxn<ProfileModel>();
@@ -97,14 +96,9 @@ class EmployeeProfileController extends GetxController {
         return;
       }
 
-      if (res.statusCode == 401) {
-        _snackError("Error", "Unable to load profile. Please try again later.");
-        return;
-      }
-
-      _snackError("Error", "Profile load failed (HTTP ${res.statusCode})");
+      _snackError("Error", apiErrorMessage(res.body));
     } catch (e) {
-      _snackError("Error", e.toString());
+      _snackError("Error", apiErrorMessage(e));
     } finally {
       isLoading.value = false;
     }

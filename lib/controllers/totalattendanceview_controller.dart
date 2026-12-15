@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart'; // ✅ add this import
 import '../models/totalattendanceview_model.dart';
+import '../utils/api_error.dart';
 
 class TotalAttendanceViewController extends GetxController {
   var attendanceData = <Results>[].obs;
@@ -28,8 +29,12 @@ class TotalAttendanceViewController extends GetxController {
     fetchattendance();
   }
 
-  Future<void> fetchattendance({String? startDate, String? endDate, String? search}) async {
-    final url = Uri.parse("http://att.monteage.co.in/attendance/api/employees/history/");
+  Future<void> fetchattendance({
+    String? startDate,
+    String? endDate,
+    String? search,
+  }) async {
+    final url = Uri.parse("https://att.monteage.co.in/api/employees/history/");
 
     try {
       isLoading.value = true;
@@ -55,8 +60,9 @@ class TotalAttendanceViewController extends GetxController {
             .send(request)
             .timeout(const Duration(seconds: 60));
 
-        final response = await http.Response.fromStream(streamedResponse)
-            .timeout(const Duration(seconds: 60));
+        final response = await http.Response.fromStream(
+          streamedResponse,
+        ).timeout(const Duration(seconds: 60));
 
         if (response.statusCode == 200) {
           final jsonData = json.decode(response.body);
@@ -64,18 +70,13 @@ class TotalAttendanceViewController extends GetxController {
           attendanceData.value = attendanceResponse.results ?? [];
           count.value = attendanceResponse.count ?? 0;
         } else {
-          errorMessage.value = "Failed to load attendance. Status code: ${response.statusCode}";
+          errorMessage.value = apiErrorMessage(response.body);
         }
       } finally {
         client.close();
       }
-
-    } on TimeoutException {
-      errorMessage.value = "Request timed out. Server is taking too long.";
-    } on SocketException catch (e) {
-      errorMessage.value = "No internet connection: $e";
     } catch (e) {
-      errorMessage.value = "Error fetching attendance data: $e";
+      errorMessage.value = apiErrorMessage(e);
     } finally {
       isLoading.value = false;
     }

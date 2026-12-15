@@ -12,6 +12,7 @@ import '../models/givenmodelpm.dart' as given;
 import '../models/project_model.dart';
 import '../models/recevedmodel.dart' as received;
 import '../services/push_notification_service.dart';
+import '../utils/api_error.dart';
 
 // One progress update an employee wrote on a task. [author] is only set when
 // the update came from someone other than the card's assignee (a PM seeing
@@ -139,10 +140,10 @@ class TaskController extends GetxController {
               .toList();
         }
       } else {
-        errorMessage('Server error: ${res.statusCode}');
+        errorMessage(apiErrorMessage(res.body));
       }
     } catch (e) {
-      errorMessage('Failed to load projects: $e');
+      errorMessage(apiErrorMessage(e));
       debugPrint('fetchProjects error: $e');
     } finally {
       isLoading(false);
@@ -172,10 +173,10 @@ class TaskController extends GetxController {
         if (_isProjectManager) await _applyTeamUpdates(merged, updates);
         taskWorks.value = merged;
       } else {
-        taskWorksError('Server error: ${res.statusCode}');
+        taskWorksError(apiErrorMessage(res.body));
       }
     } catch (e) {
-      taskWorksError('Failed to load tasks: $e');
+      taskWorksError(apiErrorMessage(e));
       debugPrint('fetchTaskWorks error: $e');
     } finally {
       isTaskWorksLoading(false);
@@ -412,10 +413,10 @@ class TaskController extends GetxController {
         progressHistory.addAll(_receivedHistory(items, updates));
         receivedWorks.value = _mergeReceived(items, updates);
       } else {
-        receivedError('Server error: ${res.statusCode}');
+        receivedError(apiErrorMessage(res.body));
       }
     } catch (e) {
-      receivedError('Failed to load received projects: $e');
+      receivedError(apiErrorMessage(e));
       debugPrint('fetchReceivedWorks error: $e');
     } finally {
       isReceivedLoading(false);
@@ -590,7 +591,7 @@ class TaskController extends GetxController {
       } else {
         Get.snackbar(
           'Failed',
-          'Server error: ${res.statusCode}',
+          apiErrorMessage(res.body),
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: AppColor.accent,
           colorText: Colors.white,
@@ -600,7 +601,7 @@ class TaskController extends GetxController {
     } catch (e) {
       Get.snackbar(
         'Error',
-        'Could not assign project: $e',
+        apiErrorMessage(e),
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColor.accent,
         colorText: Colors.white,
@@ -679,7 +680,7 @@ class TaskController extends GetxController {
       } else {
         Get.snackbar(
           'Failed',
-          'Server error: ${res.statusCode}',
+          apiErrorMessage(res.body),
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: AppColor.accent,
           colorText: Colors.white,
@@ -689,7 +690,7 @@ class TaskController extends GetxController {
     } catch (e) {
       Get.snackbar(
         'Error',
-        'Could not assign task: $e',
+        apiErrorMessage(e),
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColor.accent,
         colorText: Colors.white,
@@ -760,7 +761,7 @@ class TaskController extends GetxController {
       } else {
         Get.snackbar(
           'Failed',
-          'Server error: ${res.statusCode}',
+          apiErrorMessage(res.body),
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: AppColor.accent,
           colorText: Colors.white,
@@ -770,7 +771,7 @@ class TaskController extends GetxController {
     } catch (e) {
       Get.snackbar(
         'Error',
-        'Could not update progress: $e',
+        apiErrorMessage(e),
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColor.accent,
         colorText: Colors.white,
@@ -818,7 +819,7 @@ class TaskController extends GetxController {
       } else {
         Get.snackbar(
           'Failed',
-          'Server error: ${res.statusCode}',
+          apiErrorMessage(res.body),
           snackPosition: SnackPosition.BOTTOM,
           backgroundColor: AppColor.accent,
           colorText: Colors.white,
@@ -828,7 +829,7 @@ class TaskController extends GetxController {
     } catch (e) {
       Get.snackbar(
         'Error',
-        'Could not update status: $e',
+        apiErrorMessage(e),
         snackPosition: SnackPosition.BOTTOM,
         backgroundColor: AppColor.accent,
         colorText: Colors.white,

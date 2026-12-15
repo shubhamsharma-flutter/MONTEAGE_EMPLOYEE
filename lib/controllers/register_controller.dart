@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import '../models/register_response_model.dart';
 import '../screens/FaceRegisterScreen.dart';
+import '../utils/api_error.dart';
 
 class RegisterRepository {
   final http.Client client;
@@ -158,7 +159,7 @@ class RegisterController extends GetxController {
     } catch (error) {
       Get.snackbar(
         'Registration Failed',
-        error.toString(),
+        apiErrorMessage(error),
         snackPosition: SnackPosition.TOP,
         backgroundColor: Colors.red,
         colorText: Colors.white,

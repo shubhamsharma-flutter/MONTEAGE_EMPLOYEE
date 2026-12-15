@@ -11,9 +11,9 @@ class AttendanceSyncService {
   static const String boxName = 'pending_attendance';
 
   static const String checkInUrl =
-      'http://att.monteage.co.in/attendance/api/attendance/mark/';
+      'https://att.monteage.co.in/api/attendance/mark/';
   static const String checkOutUrl =
-      'http://att.monteage.co.in/attendance/api/attendance/checkout/';
+      'https://att.monteage.co.in/api/attendance/checkout/';
 
   // ── Initialize Hive ───────────────────────────────────────────────────
   static Future<void> init() async {

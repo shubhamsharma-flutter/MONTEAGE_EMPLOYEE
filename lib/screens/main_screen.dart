@@ -28,8 +28,11 @@ class _MainScreenState extends State<MainScreen> {
   // Tab ids are fixed (0 Home, 1 Tasks/All Attendance, 2 Calendar,
   // 3 Profile) because callers open tabs with {'tab': id}.
   int _currentIndex = 0;
-  late List<Widget> _screens; // ← change to late
+  late List<Widget Function()> _screens;
   late List<int> _visibleTabs;
+
+  // Tabs are only built (and start loading their data) once first opened.
+  final Map<int, Widget> _builtTabs = {};
 
   @override
 void initState() {
@@ -38,31 +41,35 @@ void initState() {
   // Register controllers first
   if (!Get.isRegistered<EmployeeDataController>()) Get.put(EmployeeDataController());
   final employeeC = Get.find<EmployeeDataController>();
-  if (!Get.isRegistered<TaskController>()) Get.put(TaskController());
   if (!Get.isRegistered<EmployeeProfileController>()) Get.put(EmployeeProfileController(), permanent: true);
   if (!Get.isRegistered<HomeController>()) Get.put(HomeController());
 
-   if (!Get.isRegistered<TotalAttendanceViewController>()) {
-    Get.put(TotalAttendanceViewController());
-  }
-  if (!Get.isRegistered<HrTodayAttendanceController>()) {
-    Get.put(HrTodayAttendanceController());
+  // Each role only loads the data its own tabs use.
+  if (employeeC.isHrManager) {
+    if (!Get.isRegistered<TotalAttendanceViewController>()) {
+      Get.put(TotalAttendanceViewController());
+    }
+    if (!Get.isRegistered<HrTodayAttendanceController>()) {
+      Get.put(HrTodayAttendanceController());
+    }
+  } else if (!Get.isRegistered<TaskController>()) {
+    Get.put(TaskController());
   }
 
   // Build screens based on role
   if (employeeC.isHrManager) {
     _screens = [
-      HomeScreen(),
-      const AllAttendanceScreen(),
-      CalendarScreen(),
-      EmployeeProfileScreen(),
+      () => HomeScreen(),
+      () => const AllAttendanceScreen(),
+      () => CalendarScreen(),
+      () => EmployeeProfileScreen(),
     ];
   } else {
     _screens = [
-      HomeScreen(),
-      TaskScreen(),
-      CalendarScreen(),
-      EmployeeProfileScreen(),
+      () => HomeScreen(),
+      () => TaskScreen(),
+      () => CalendarScreen(),
+      () => EmployeeProfileScreen(),
     ];
   }
   _visibleTabs = const [0, 1, 2, 3];
@@ -84,6 +91,7 @@ void initState() {
     debugPrint("MAIN SCREEN LOADED");
     final employeeC = Get.find<EmployeeDataController>();
     final isHr = employeeC.isHrManager;
+    _builtTabs.putIfAbsent(_currentIndex, _screens[_currentIndex]);
 
     final navItems = <int, AppNavItem>{
       0: AppNavItem(
@@ -111,7 +119,10 @@ void initState() {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: [
+          for (var i = 0; i < _screens.length; i++)
+            _builtTabs[i] ?? const SizedBox.shrink(),
+        ],
       ),
       bottomNavigationBar: AppBottomNav(
         currentIndex: _visibleTabs.indexOf(_currentIndex),

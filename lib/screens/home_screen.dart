@@ -39,7 +39,7 @@ class HomeScreen extends StatelessWidget {
 
   Future<void> _refresh() async {
     employeeC.loadEmployee();
-    final taskC = _taskC;
+    final taskC = employeeC.isHrManager ? null : _taskC;
     final teamLeaveC = controller.teamLeaveC;
     await Future.wait([
       historyC.fetchHistory(),

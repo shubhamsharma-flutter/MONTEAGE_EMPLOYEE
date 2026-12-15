@@ -9,6 +9,7 @@ import '../controllers/leave_list_controller.dart';
 import '../controllers/leave_management_controller.dart';
 import '../infrastructure/routes/admin_routes.dart';
 import '../models/myleavemodel.dart';
+import '../utils/api_error.dart';
 import '../widgets/leave_ui.dart';
 
 class LeaveManagementScreen extends GetView<LeaveManagementController> {
@@ -548,7 +549,7 @@ class _ApplyLeaveSheetState extends State<_ApplyLeaveSheet> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Could not load leave types.',
+                              serverNotRespondingMessage,
                               style: LeaveText.body(13),
                             ),
                           ),

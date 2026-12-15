@@ -1260,6 +1260,9 @@ class _MyProjectsTabState extends State<_MyProjectsTab> {
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
+          // Only Project Managers assign projects, so only they get the
+          // assigned / unassigned breakdown.
+          if (widget.isPM)
           Padding(
             padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 0),
             child: Row(

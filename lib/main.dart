@@ -21,7 +21,8 @@ Future<void> firebaseInit() async {
   FirebaseMessaging.onBackgroundMessage(_firebaseBackgroundHandler);
 
   final messaging = FirebaseMessaging.instance;
-  await messaging.requestPermission(alert: true, badge: true, sound: true);
+  // Not awaited: the first screen shouldn't wait on the permission prompt.
+  messaging.requestPermission(alert: true, badge: true, sound: true).ignore();
 
   // Re-subscribe on every launch so users who stay logged in (or logged in
   // before topics existed) still receive their per-user notifications.
