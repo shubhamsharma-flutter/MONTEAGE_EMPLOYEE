@@ -9,7 +9,7 @@ class HrTodayAttendanceController extends GetxController {
   var isLoading = false.obs;
   var errorMessage = ''.obs;
   var count = 0.obs;
-  final String baseUrl = "http://att.monteage.co.in/";
+  final String baseUrl = "https://att.monteage.co.in/";
 
   @override
   void onInit() {

@@ -12,7 +12,7 @@ import '../utils/api_error.dart';
 class EmployeeProfileController extends GetxController {
   final box = GetStorage();
 
-  final String baseUrl = "http://att.monteage.co.in/";
+  final String baseUrl = "https://att.monteage.co.in/";
   final String profileApi = "https://att.monteage.co.in/api/auth/profile/";
   final String refreshApi = "https://att.monteage.co.in/api/auth/refresh/";
 
