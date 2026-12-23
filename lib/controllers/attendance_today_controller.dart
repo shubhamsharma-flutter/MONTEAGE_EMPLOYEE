@@ -11,7 +11,7 @@ import '../utils/api_error.dart';
 class AttendanceTodayController extends GetxController {
   final box = GetStorage();
 
-  final String baseUrl = "http://att.monteage.co.in/";
+  final String baseUrl = "https://att.monteage.co.in/";
   final String todayApi = "https://att.monteage.co.in/api/attendance/today/";
   final String refreshApi = "https://att.monteage.co.in/api/auth/refresh/";
 
