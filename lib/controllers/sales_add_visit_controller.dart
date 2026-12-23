@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:monteage_employee/controllers/sales_controller.dart';
 import 'package:monteage_employee/models/sales_lead_model.dart';
 import 'package:monteage_employee/services/sales_api.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 class SalesAddVisitController extends GetxController {
   final formKey = GlobalKey<FormState>();
@@ -48,7 +49,7 @@ class SalesAddVisitController extends GetxController {
     } on SalesApiException catch (e) {
       typesError.value = e.message;
     } catch (e) {
-      typesError.value = 'Could not load visit types.';
+      typesError.value = apiErrorMessage(e);
       debugPrint('Sales visit types error: $e');
     } finally {
       isLoadingTypes.value = false;
@@ -73,15 +74,31 @@ class SalesAddVisitController extends GetxController {
         return;
       }
 
+      // A fresh high-accuracy fix can take several seconds, so fill in the
+      // last known position first and replace it once the fix arrives.
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null) {
+        latitude.value = last.latitude;
+        longitude.value = last.longitude;
+        locationText.value =
+            '${last.latitude.toStringAsFixed(6)}, ${last.longitude.toStringAsFixed(6)}';
+        isLocating.value = false;
+      }
+
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings:
-            const LocationSettings(accuracy: LocationAccuracy.high),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
       );
       latitude.value = pos.latitude;
       longitude.value = pos.longitude;
       locationText.value = await _addressFor(pos.latitude, pos.longitude);
     } catch (e) {
-      locationError.value = 'Could not get your location. Tap to retry.';
+      // Keep the last known position if the fresh fix didn't come in.
+      if (latitude.value == null) {
+        locationError.value = 'Could not get your location. Tap to retry.';
+      }
       debugPrint('Sales location error: $e');
     } finally {
       isLocating.value = false;
@@ -166,7 +183,7 @@ class SalesAddVisitController extends GetxController {
           snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
       debugPrint('Sales add visit error: $e');
-      Get.snackbar('Could not add visit', 'Please try again.',
+      Get.snackbar('Could not add visit', apiErrorMessage(e),
           snackPosition: SnackPosition.BOTTOM);
     } finally {
       isSubmitting.value = false;

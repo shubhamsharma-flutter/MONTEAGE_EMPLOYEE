@@ -182,7 +182,6 @@ class LoginController extends GetxController {
 }*/
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -193,6 +192,7 @@ import 'package:monteage_employee/models/login_employee_model.dart';
 import 'package:monteage_employee/models/login_response_model.dart';
 import 'package:monteage_employee/services/push_notification_service.dart';
 import 'package:monteage_employee/services/sales_api.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 class LoginController extends GetxController {
   final RxBool isLoading = false.obs;
@@ -207,20 +207,6 @@ class LoginController extends GetxController {
 
   void clearError() {
     if (errorMessage.value != null) errorMessage.value = null;
-  }
-
-  String _friendlyError(Object e) {
-    if (e is TimeoutException) {
-      return "The server is taking too long to respond. Please try again.";
-    }
-    if (e is SocketException || e is http.ClientException) {
-      return "No internet connection. Check your network and try again.";
-    }
-    final message = e.toString().replaceFirst("Exception: ", "").trim();
-    if (message.isEmpty || message == "null") {
-      return "Invalid employee code or password.";
-    }
-    return message;
   }
 
   final GetStorage box = GetStorage();
@@ -276,8 +262,7 @@ class LoginController extends GetxController {
 
         if (emp.data == null) {
           debugPrint("FULL RESPONSE: $jsonData");
-          errorMessage.value =
-              "We couldn't load your profile. Please contact HR.";
+          errorMessage.value = apiErrorMessage();
           return;
         }
 
@@ -311,7 +296,7 @@ class LoginController extends GetxController {
       debugPrint("ERROR: $e");
       debugPrint("STACK TRACE: $stack");
 
-      errorMessage.value = _friendlyError(e);
+      errorMessage.value = apiErrorMessage(e);
     } finally {
       isLoading.value = false; // ✅ Always resets no matter what
     }

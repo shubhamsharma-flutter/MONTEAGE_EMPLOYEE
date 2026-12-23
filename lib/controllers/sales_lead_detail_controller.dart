@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:monteage_employee/models/sales_lead_model.dart';
 import 'package:monteage_employee/services/sales_api.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 /// Shows one lead (passed as the route argument) and its follow-up history.
 class SalesLeadDetailController extends GetxController {
@@ -26,7 +27,7 @@ class SalesLeadDetailController extends GetxController {
     } on SalesApiException catch (e) {
       errorMessage.value = e.message;
     } catch (e) {
-      errorMessage.value = 'Could not load follow-up history.';
+      errorMessage.value = apiErrorMessage(e);
       debugPrint('Sales history error: $e');
     } finally {
       isLoading.value = false;

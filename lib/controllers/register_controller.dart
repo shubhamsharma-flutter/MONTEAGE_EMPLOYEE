@@ -22,7 +22,7 @@ class RegisterRepository {
     required String department,
   }) async {
     try {
-      final uri = Uri.http(
+      final uri = Uri.https(
         'att.monteage.co.in',
         '/attendance/api/auth/register/',
       );
@@ -48,7 +48,12 @@ class RegisterRepository {
         final data = jsonDecode(response.body);
         return RegisterResponseModel.fromJson(data);
       } else {
-        final errorBody = jsonDecode(response.body);
+        dynamic errorBody;
+        try {
+          errorBody = jsonDecode(response.body);
+        } catch (_) {
+          errorBody = null;
+        }
         throw Exception(_extractErrorMessage(errorBody) ??
             "Registration failed with status code: ${response.statusCode}");
       }
@@ -158,7 +163,7 @@ class RegisterController extends GetxController {
     } catch (error) {
       Get.snackbar(
         'Registration Failed',
-        error.toString(),
+        error.toString().replaceFirst('Exception: ', ''),
         snackPosition: SnackPosition.TOP,
         backgroundColor: Colors.red,
         colorText: Colors.white,

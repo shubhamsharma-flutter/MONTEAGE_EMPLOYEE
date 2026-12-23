@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:monteage_employee/infrastructure/routes/admin_routes.dart';
 import 'package:monteage_employee/infrastructure/utils/pref_const.dart';
 import 'package:monteage_employee/infrastructure/utils/pref_manager.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 class FaceRegisterController extends GetxController {
   final box = GetStorage();
@@ -20,14 +21,11 @@ class FaceRegisterController extends GetxController {
 
   // ✅ Text controller for employee code input
   String get _employeeCode =>
-    (Get.arguments?["employee_code"] ?? "").toString().trim();
+      (Get.arguments?["employee_code"] ?? "").toString().trim();
 
   final String faceRegisterUrl =
-      "http://att.monteage.co.in/attendance/api/face/register/";
-  final String refreshApi =
-      "http://att.monteage.co.in/attendance/api/auth/refresh/";
-
-  
+      "https://att.monteage.co.in/api/face/register/";
+  final String refreshApi = "https://att.monteage.co.in/api/auth/refresh/";
 
   // ---------- Snackbars ----------
   void _snackSuccess(String msg) {
@@ -51,8 +49,7 @@ class FaceRegisterController extends GetxController {
   }
 
   // ---------- Token ----------
-  String get _accessToken =>
-      (box.read("access_token") ?? "").toString().trim();
+  String get _accessToken => (box.read("access_token") ?? "").toString().trim();
   String get _refreshToken =>
       (box.read("refresh_token") ?? "").toString().trim();
 
@@ -106,10 +103,10 @@ class FaceRegisterController extends GetxController {
 
     // ✅ Validate employee code entered by HR
     final empCode = _employeeCode;
-if (empCode.isEmpty) {
-  _snackError("Employee code not found. Please go back and try again.");
-  return;
-}
+    if (empCode.isEmpty) {
+      _snackError("Employee code not found. Please go back and try again.");
+      return;
+    }
 
     isSubmitting.value = true;
 
@@ -120,8 +117,10 @@ if (empCode.isEmpty) {
 
       if (first.statusCode == 200 || first.statusCode == 201) {
         _snackSuccess("Face registered successfully!");
-        await PrefManager()
-            .writeValue(key: PrefConst.isregistered, value: "true");
+        await PrefManager().writeValue(
+          key: PrefConst.isregistered,
+          value: "true",
+        );
         Get.offAllNamed(AdminRoutes.mainScreen);
         return;
       }
@@ -130,7 +129,7 @@ if (empCode.isEmpty) {
       if (first.statusCode == 401) {
         final refreshed = await _refreshAccessToken();
         if (!refreshed) {
-          _snackError("Session expired. Please login again.");
+          _snackError(apiErrorMessage(first.message));
           Get.back(result: false);
           return;
         }
@@ -140,21 +139,21 @@ if (empCode.isEmpty) {
 
         if (second.statusCode == 200 || second.statusCode == 201) {
           _snackSuccess("Face registered successfully!");
-          await PrefManager()
-              .writeValue(key: PrefConst.isregistered, value: "true");
+          await PrefManager().writeValue(
+            key: PrefConst.isregistered,
+            value: "true",
+          );
           Get.offAllNamed(AdminRoutes.mainScreen);
           return;
         }
 
-        _snackError(
-            "Failed to register face: (${second.statusCode}) ${second.message}");
+        _snackError(apiErrorMessage(second.message));
         return;
       }
 
-      _snackError(
-          "Failed to register face: (${first.statusCode}) ${first.message}");
+      _snackError(apiErrorMessage(first.message));
     } catch (e) {
-      _snackError("Face registration failed: $e");
+      _snackError(apiErrorMessage(e));
     } finally {
       isSubmitting.value = false;
     }
@@ -164,7 +163,6 @@ if (empCode.isEmpty) {
   Future<_UploadResult> _uploadFace(File img, String empCode) async {
     final req = http.MultipartRequest("POST", Uri.parse(faceRegisterUrl));
 
-    
     req.headers["Accept"] = "application/json";
 
     // ✅ Send employee_code as form field
@@ -188,7 +186,10 @@ if (empCode.isEmpty) {
       final decoded = body.isNotEmpty ? jsonDecode(body) : null;
       if (decoded is Map<String, dynamic>) {
         msgFromServer =
-            (decoded["message"] ?? decoded["detail"] ?? decoded["error"] ?? body)
+            (decoded["message"] ??
+                    decoded["detail"] ??
+                    decoded["error"] ??
+                    body)
                 .toString();
       }
     } catch (_) {}

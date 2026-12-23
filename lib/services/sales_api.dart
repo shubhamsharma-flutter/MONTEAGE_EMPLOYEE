@@ -8,6 +8,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:monteage_employee/infrastructure/routes/admin_routes.dart';
 import 'package:monteage_employee/models/sales_lead_model.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 /// Error with a message that can be shown to the user as-is.
 class SalesApiException implements Exception {
@@ -39,6 +40,13 @@ class SalesApi {
   static const String _baseUrl =
       'https://montcrm.eduagentapp.com/api/EducationCRM';
   static const Duration _timeout = Duration(seconds: 20);
+
+  // One client for every call, so requests reuse the open HTTPS connection
+  // instead of doing a new TLS handshake each time.
+  static final http.Client _client = http.Client();
+
+  // Visit types rarely change, so they are loaded once per session per CId.
+  static final Map<String, List<SalesVisitType>> _visitTypesCache = {};
 
   static const String cIdKey = 'empidcrm';
 
@@ -77,24 +85,29 @@ class SalesApi {
   }
 
   static Future<List<SalesVisitType>> fetchVisitTypes(String cId) async {
+    final cached = _visitTypesCache[cId];
+    if (cached != null) return cached;
+
     final body = await _get('SalesCourse/$cId');
-    return _list(body)
+    final types = _list(body)
         .map(SalesVisitType.fromJson)
         .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
         .toList();
+    if (types.isNotEmpty) _visitTypesCache[cId] = types;
+    return types;
   }
 
   static Future<void> addVisit(Map<String, dynamic> payload) async {
     final body = await _post('AddSalesLead', payload);
     if (body['data'] == null) {
-      throw SalesApiException(_message(body, 'Could not add the visit.'));
+      throw SalesApiException(_message(body));
     }
   }
 
   static Future<void> updateFollowup(Map<String, dynamic> payload) async {
     final body = await _post('UpdateSalesLead', payload);
     if (body['data'] == null) {
-      throw SalesApiException(_message(body, 'Could not update follow-up.'));
+      throw SalesApiException(_message(body));
     }
   }
 
@@ -102,7 +115,7 @@ class SalesApi {
 
   static Future<Map<String, dynamic>> _get(String path) {
     final url = '$_baseUrl/$path';
-    return _send('GET', url, null, () => http.get(
+    return _send('GET', url, null, () => _client.get(
           Uri.parse(url),
           headers: const {'Accept': 'application/json'},
         ));
@@ -113,7 +126,7 @@ class SalesApi {
     Map<String, dynamic> payload,
   ) {
     final url = '$_baseUrl/$path';
-    return _send('POST', url, payload, () => http.post(
+    return _send('POST', url, payload, () => _client.post(
           Uri.parse(url),
           headers: const {
             'Content-Type': 'application/json',
@@ -136,20 +149,20 @@ class SalesApi {
       response = await request().timeout(_timeout);
     } on SocketException catch (e) {
       _logCall(method, url, payload, '❌ no connection: $e');
-      throw const SalesApiException(
-        'No internet connection. Check your network and try again.',
-      );
+      throw SalesApiException(apiErrorMessage(e));
     } on TimeoutException {
       _logCall(method, url, payload,
           '❌ timed out after ${_timeout.inSeconds}s');
-      throw const SalesApiException(
-        'The server took too long to respond. Please try again.',
-      );
+      throw SalesApiException(apiErrorMessage());
     }
 
     Map<String, dynamic>? body;
     try {
-      final decoded = jsonDecode(response.body);
+      // Long lists (e.g. All Visits) are decoded off the UI thread so the
+      // screen doesn't freeze while they parse.
+      final text = response.body;
+      final decoded =
+          text.length > 50000 ? await compute(jsonDecode, text) : jsonDecode(text);
       if (decoded is Map<String, dynamic>) body = decoded;
     } catch (_) {}
 
@@ -169,9 +182,7 @@ class SalesApi {
       return body;
     }
 
-    throw SalesApiException(
-      _message(body, 'Server error (${response.statusCode}). Please try again.'),
-    );
+    throw SalesApiException(_message(body ?? response.body));
   }
 
   /// Prints a request and its result to the debug console (debug builds
@@ -192,8 +203,12 @@ class SalesApi {
     _log(result, response);
   }
 
-  /// The endpoints each Sales screen calls for itself.
+  /// The endpoints each Sales screen calls for itself. Saves (follow-up,
+  /// add visit) are always printed, whichever screen they were made from.
   static bool _isCurrentScreenApi(String endpoint) {
+    if (endpoint == 'UpdateSalesLead' || endpoint == 'AddSalesLead') {
+      return true;
+    }
     switch (Get.currentRoute) {
       case AdminRoutes.salesHome:
         return SalesListType.values.any((t) => t.endpoint == endpoint);
@@ -201,10 +216,9 @@ class SalesApi {
         final type = Get.arguments;
         return type is SalesListType && type.endpoint == endpoint;
       case AdminRoutes.salesLeadDetail:
-        return endpoint == 'GetCommunicateSales' ||
-            endpoint == 'UpdateSalesLead';
+        return endpoint == 'GetCommunicateSales';
       case AdminRoutes.salesAddVisit:
-        return endpoint == 'SalesCourse' || endpoint == 'AddSalesLead';
+        return endpoint == 'SalesCourse';
       default:
         return false;
     }
@@ -229,8 +243,5 @@ class SalesApi {
     return data.whereType<Map<String, dynamic>>().toList();
   }
 
-  static String _message(Map<String, dynamic>? body, String fallback) {
-    final msg = (body?['message'] ?? '').toString().trim();
-    return msg.isEmpty ? fallback : msg;
-  }
+  static String _message(Object? body) => apiErrorMessage(body);
 }

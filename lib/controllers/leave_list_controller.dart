@@ -6,6 +6,7 @@ import 'package:get_storage/get_storage.dart' hide Data;
 import 'package:http/http.dart' as http;
 
 import '../models/myleavelistmode.dart';
+import '../utils/api_error.dart';
 
 class LeaveApproval {
   final String approver;
@@ -36,7 +37,27 @@ const List<String> leaveStatusFilters = [
 ];
 
 void logLeaveApi(String message) {
-  if (kDebugMode) debugPrint('[LeaveAPI] $message');
+  if (!kDebugMode) return;
+  // Android's log cuts lines off around 1000 characters, so long responses
+  // are printed in pieces. Every piece is tagged so the console can filter on
+  // [LeaveAPI].
+  const chunk = 800;
+  for (final line in message.split('\n')) {
+    for (var i = 0; i < line.length || i == 0; i += chunk) {
+      final end = (i + chunk).clamp(0, line.length);
+      debugPrint('[LeaveAPI] ${line.substring(i, end)}');
+    }
+  }
+}
+
+/// Indents a JSON body for the debug console; returns it as is if it isn't
+/// JSON.
+String prettyLeaveJson(String body) {
+  try {
+    return const JsonEncoder.withIndent('  ').convert(jsonDecode(body));
+  } catch (_) {
+    return body;
+  }
 }
 
 /// Index of the approval a designation signs: 0 = Team Leader, 1 = Project
@@ -58,14 +79,23 @@ int? approverIndex(GetStorage box) => approverIndexFor(
   (box.read('Designation') ?? box.read('designation') ?? '').toString(),
 );
 
+/// The HR Manager's approval slot. HR can see every leave (and WFH) but
+/// doesn't approve any, so this slot never counts towards a leave's status.
+const int hrApproverIndex = 2;
+
+/// Whether this approver slot approves or rejects leaves.
+bool decidesLeaves(int? index) => index != null && index != hrApproverIndex;
+
 /// Whether an applicant's leave still needs this approver; an applicant's own
 /// role and the roles below it are approved automatically:
-///   Employee        → Team Leader, Project Manager, HR Manager
-///   Team Leader     → Project Manager, HR Manager
-///   Project Manager → HR Manager
+///   Employee        → Team Leader, Project Manager
+///   Team Leader     → Project Manager
+///   Project Manager → none
 ///   HR Manager      → Project Manager
-bool waitsOnApprover(int? applicantIndex, int approver) =>
-    approver == 0 ? applicantIndex == null : applicantIndex != approver;
+bool waitsOnApprover(int? applicantIndex, int approver) {
+  if (!decidesLeaves(approver)) return false;
+  return approver == 0 ? applicantIndex == null : applicantIndex != approver;
+}
 
 String overallLeaveStatus(List<LeaveApproval> approvals) {
   if (approvals.any((a) => a.status == 'Rejected')) return 'Rejected';
@@ -102,11 +132,7 @@ class LeaveListController extends GetxController {
   }
 
   // Approvers the applicant still waits on; their own role's approvals are
-  // automatic, so they are left out:
-  //   Employee        → Team Leader, Project Manager, HR Manager
-  //   Team Leader     → Project Manager, HR Manager
-  //   Project Manager → HR Manager
-  //   HR Manager      → Project Manager
+  // automatic, so they are left out (see [waitsOnApprover]).
   List<LeaveApproval> approvalsOf(Data leave) {
     final index = approverIndex(box);
     return [
@@ -121,12 +147,6 @@ class LeaveListController extends GetxController {
           'Project Manager',
           leave.approveStatus2,
           leave.approveby2,
-        ),
-      if (waitsOnApprover(index, 2))
-        LeaveApproval.fromApi(
-          'HR Manager',
-          leave.approveStatus3,
-          leave.approveby3,
         ),
     ];
   }
@@ -159,8 +179,7 @@ class LeaveListController extends GetxController {
       );
 
       if (response.statusCode != 200) {
-        errorMessage.value =
-            'Could not load leave list (${response.statusCode})';
+        errorMessage.value = apiErrorMessage(response.body);
         return;
       }
 
@@ -182,7 +201,7 @@ class LeaveListController extends GetxController {
       );
       leaves.assignAll(applied);
     } catch (e) {
-      errorMessage.value = 'Could not load leave list. Please try again.';
+      errorMessage.value = apiErrorMessage(e);
       print('fetchLeaveList error: $e');
     } finally {
       isLoading.value = false;

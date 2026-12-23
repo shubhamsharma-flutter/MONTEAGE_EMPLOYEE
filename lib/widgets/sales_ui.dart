@@ -497,7 +497,8 @@ class SalesLeadCard extends StatelessWidget {
                     if (lead.updateDate.isNotEmpty)
                       SalesMetaPill(
                         icon: Icons.update_rounded,
-                        label: 'Updated ${formatSalesRelative(lead.updateDate)}',
+                        label:
+                            'Updated ${formatSalesRelative(lead.updateDate)}',
                       ),
                   ],
                 ),
@@ -611,8 +612,8 @@ class _CardAction extends StatelessWidget {
 // Update follow-up sheet
 // ---------------------------------------------------------------------------
 
-/// Asks for the new status, next follow-up time and remarks, then saves
-/// them. Resolves to true when the follow-up was saved.
+/// Asks for the new status and remarks, then saves them. Resolves to true
+/// when the follow-up was saved.
 Future<bool> showSalesFollowupSheet(
   BuildContext context,
   SalesLead lead,
@@ -648,17 +649,11 @@ class _FollowupSheet extends StatefulWidget {
 }
 
 class _FollowupSheetState extends State<_FollowupSheet> {
-  static const _presets = <(String, int)>[
-    ('Tomorrow', 1),
-    ('In 3 days', 3),
-    ('Next week', 7),
-  ];
-
   final SalesController _sales = Get.find<SalesController>();
   final TextEditingController _remarks = TextEditingController();
 
   String? _action;
-  DateTime? _followupAt;
+  DateTime? _nextFollowup;
   String? _error;
 
   @override
@@ -666,6 +661,43 @@ class _FollowupSheetState extends State<_FollowupSheet> {
     super.initState();
     final current = widget.lead.action;
     if (SalesController.followupActions.contains(current)) _action = current;
+    // Start from the lead's scheduled follow-up while it is still ahead.
+    final scheduled = parseSalesDate(widget.lead.followupDate);
+    if (scheduled != null && scheduled.isAfter(DateTime.now())) {
+      _nextFollowup = scheduled;
+    }
+  }
+
+  Future<void> _pickNextFollowup() async {
+    final now = DateTime.now();
+    final initial = _nextFollowup ?? now.add(const Duration(days: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateUtils.dateOnly(now),
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+    final picked = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    if (picked.isBefore(now)) {
+      setState(() => _error = 'Pick a time later than now.');
+      return;
+    }
+    setState(() {
+      _nextFollowup = picked;
+      _error = null;
+    });
   }
 
   @override
@@ -674,54 +706,16 @@ class _FollowupSheetState extends State<_FollowupSheet> {
     super.dispose();
   }
 
-  /// [days] from today at 10:00 AM.
-  DateTime _presetDate(int days) {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month, now.day + days, 10);
-  }
-
-  Future<void> _pickDateTime() async {
-    final now = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _followupAt ?? now,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: DateTime(now.year + 5),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: _followupAt != null
-          ? TimeOfDay.fromDateTime(_followupAt!)
-          : TimeOfDay.now(),
-    );
-    if (time == null) return;
-    setState(() {
-      _followupAt = DateTime(
-        date.year,
-        date.month,
-        date.day,
-        time.hour,
-        time.minute,
-      );
-      _error = null;
-    });
-  }
-
   Future<void> _save() async {
     if (_action == null) {
       setState(() => _error = 'Select a status.');
       return;
     }
-    if (_followupAt == null) {
-      setState(() => _error = 'Pick the next follow-up date and time.');
-      return;
-    }
     final error = await _sales.updateFollowup(
       lead: widget.lead,
       action: _action!,
-      followupAt: _followupAt!,
       remarks: _remarks.text,
+      nextFollowup: _nextFollowup,
     );
     if (!mounted) return;
     if (error != null) {
@@ -812,51 +806,6 @@ class _FollowupSheetState extends State<_FollowupSheet> {
               ],
             ),
             SizedBox(height: 20.h),
-            _SheetLabel(icon: Icons.event_rounded, text: 'Next follow-up'),
-            Row(
-              children: [
-                for (var i = 0; i < _presets.length; i++) ...[
-                  if (i > 0) SizedBox(width: 8.w),
-                  Expanded(
-                    child: _PresetOption(
-                      label: _presets[i].$1,
-                      selected: _followupAt == _presetDate(_presets[i].$2),
-                      onTap: () => setState(() {
-                        _followupAt = _presetDate(_presets[i].$2);
-                        _error = null;
-                      }),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            SizedBox(height: 10.h),
-            InkWell(
-              onTap: _pickDateTime,
-              borderRadius: BorderRadius.circular(12.r),
-              child: InputDecorator(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.schedule_rounded),
-                  suffixIcon: Icon(Icons.edit_calendar_rounded),
-                ),
-                child: Text(
-                  _followupAt == null
-                      ? 'Or pick a custom date & time'
-                      : DateFormat('EEE, dd MMM yyyy · h:mm a')
-                          .format(_followupAt!),
-                  style: GoogleFonts.inter(
-                    fontSize: 14.sp,
-                    fontWeight: _followupAt == null
-                        ? FontWeight.w400
-                        : FontWeight.w600,
-                    color: _followupAt == null
-                        ? AppColor.textMuted
-                        : AppColor.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(height: 20.h),
             _SheetLabel(icon: Icons.notes_rounded, text: 'Remarks'),
             TextField(
               controller: _remarks,
@@ -864,6 +813,36 @@ class _FollowupSheetState extends State<_FollowupSheet> {
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
                 hintText: 'What happened on this follow-up?',
+              ),
+            ),
+            SizedBox(height: 20.h),
+            _SheetLabel(icon: Icons.event_rounded, text: 'Next follow-up date'),
+            InkWell(
+              onTap: _pickNextFollowup,
+              borderRadius: BorderRadius.circular(12.r),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  hintText: 'Select date & time',
+                  suffixIcon: _nextFollowup == null
+                      ? const Icon(Icons.calendar_month_rounded)
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => setState(() => _nextFollowup = null),
+                        ),
+                ),
+                isEmpty: _nextFollowup == null,
+                child: _nextFollowup == null
+                    ? null
+                    : Text(
+                        DateFormat(
+                          'dd MMM yyyy, h:mm a',
+                        ).format(_nextFollowup!),
+                        style: GoogleFonts.inter(
+                          fontSize: 14.sp,
+                          color: AppColor.textPrimary,
+                        ),
+                      ),
               ),
             ),
             if (_error != null) ...[
@@ -984,57 +963,6 @@ class _StatusOption extends StatelessWidget {
                 fontSize: 12.5.sp,
                 fontWeight: FontWeight.w600,
                 color: selected ? color : AppColor.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PresetOption extends StatelessWidget {
-  const _PresetOption({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10.r),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: EdgeInsets.symmetric(vertical: 10.h),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? AppColor.primaryTint : AppColor.background,
-          borderRadius: BorderRadius.circular(10.r),
-          border: Border.all(
-            color: selected ? AppColor.primary : AppColor.border,
-          ),
-        ),
-        child: Column(
-          children: [
-            Text(
-              label,
-              style: GoogleFonts.inter(
-                fontSize: 12.5.sp,
-                fontWeight: FontWeight.w700,
-                color: selected ? AppColor.primary : AppColor.textPrimary,
-              ),
-            ),
-            Text(
-              '10:00 AM',
-              style: GoogleFonts.inter(
-                fontSize: 10.5.sp,
-                color: selected ? AppColor.primary : AppColor.textMuted,
               ),
             ),
           ],

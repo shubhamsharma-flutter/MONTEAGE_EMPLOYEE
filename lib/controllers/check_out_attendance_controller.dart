@@ -254,6 +254,7 @@ class _ApiResult {
 }
 */
 import 'package:monteage_employee/utils/constants/color_constants.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 import 'dart:convert';
 import 'dart:io';
@@ -285,29 +286,27 @@ class CheckOutAttendanceController extends GetxController {
 
   // API URL for checkout attendance
   final String checkoutAttendanceUrl =
-      "http://att.monteage.co.in/attendance/api/attendance/checkout/";
-  final String profileApi =
-      "http://att.monteage.co.in/attendance/api/auth/profile/";
+      "https://att.monteage.co.in/api/attendance/checkout/";
+  final String profileApi = "https://att.monteage.co.in/api/auth/profile/";
 
   // Employee identifiers
   String get _employeeId => (box.read("employee_id") ?? "").toString().trim();
-  String get _employeeCode => (box.read("employee_code") ?? "").toString().trim();
+  String get _employeeCode =>
+      (box.read("employee_code") ?? "").toString().trim();
 
   Uri get _profileUri {
     final identifier = _employeeCode.isNotEmpty ? _employeeCode : _employeeId;
     if (identifier.isEmpty) return Uri.parse(profileApi);
-    return Uri.parse(profileApi).replace(
-      queryParameters: {
-        'employee_id': identifier,
-      },
-    );
+    return Uri.parse(
+      profileApi,
+    ).replace(queryParameters: {'employee_id': identifier});
   }
 
   Uri get _checkoutUri {
     if (_employeeCode.isEmpty) return Uri.parse(checkoutAttendanceUrl);
-    return Uri.parse(checkoutAttendanceUrl).replace(
-      queryParameters: {'employee_code': _employeeCode},
-    );
+    return Uri.parse(
+      checkoutAttendanceUrl,
+    ).replace(queryParameters: {'employee_code': _employeeCode});
   }
 
   // ---------- Snackbars ----------
@@ -370,7 +369,7 @@ class CheckOutAttendanceController extends GetxController {
         latText.value = "SETTINGS";
         lngText.value = "SETTINGS";
         addressText.value =
-        "Location permission permanently denied. Enable from Settings.";
+            "Location permission permanently denied. Enable from Settings.";
         return;
       }
 
@@ -442,31 +441,33 @@ class CheckOutAttendanceController extends GetxController {
     try {
       final res = await http.get(
         _profileUri,
-        headers: {
-          "Accept": "application/json",
-        },
+        headers: {"Accept": "application/json"},
       );
 
       if (res.statusCode != 200) {
-        _snackError("Error", "Profile check failed (HTTP ${res.statusCode})");
+        _snackError("Error", apiErrorMessage(res.body));
         return false;
       }
 
       final decoded = jsonDecode(res.body) as Map<String, dynamic>;
       final user = decoded["user"] as Map<String, dynamic>?;
 
-      final bool isFaceRegistered = (user?["is_face_registered"] == true) ||
+      final bool isFaceRegistered =
+          (user?["is_face_registered"] == true) ||
           (user?["isFaceRegistered"] == true);
 
       if (!isFaceRegistered) {
-        _snackError("Face Not Registered", "Register face first, then checkout.");
+        _snackError(
+          "Face Not Registered",
+          "Register face first, then checkout.",
+        );
         Get.toNamed("/face-register"); // ✅ route must exist
         return false;
       }
 
       return true;
     } catch (e) {
-      _snackError("Error", "Face check failed: $e");
+      _snackError("Error", apiErrorMessage(e));
       return false;
     }
   }
@@ -495,115 +496,112 @@ class CheckOutAttendanceController extends GetxController {
       jsonBody = null;
     }
 
-    return _ApiResult(statusCode: res.statusCode, rawBody: body, json: jsonBody);
+    return _ApiResult(
+      statusCode: res.statusCode,
+      rawBody: body,
+      json: jsonBody,
+    );
   }
 
   // -----------------------------
   // Submit Checkout (face match must happen on backend)
   // -----------------------------
   Future<void> submitCheckoutAttendance() async {
-  final ok = await _ensureFaceRegistered();
-  if (!ok) return;
+    final ok = await _ensureFaceRegistered();
+    if (!ok) return;
 
-  final img = selectedImage.value;
-  if (img == null) {
-    _snackError("Missing Photo", "Please take/upload a photo first.");
-    return;
-  }
-
-  final lat = latText.value.trim();
-  final lng = lngText.value.trim();
-
-  if (!_isValidLatLng(lat) || !_isValidLatLng(lng)) {
-    _snackError("Location Required", "Please enable location and refresh.");
-    return;
-  }
-
-  try {
-    isSubmittingAttendance.value = true;
-
-    // ── Check internet first ──────────────────────────────────────────
-    final connected = await AttendanceSyncService.isConnected();
-
-    if (!connected) {
-      // ── Save to Hive cache ────────────────────────────────────────
-      await AttendanceSyncService.savePending(
-        type: 'checkout',
-        latitude: lat,
-        longitude: lng,
-        imagePath: img.path,
-      
-      );
-
-      Get.snackbar(
-        "Saved Offline",
-        "No internet. Checkout saved and will sync automatically when connected.",
-        snackPosition: SnackPosition.TOP,
-        backgroundColor: AppColor.warning,
-        colorText: Colors.white,
-        duration: const Duration(seconds: 4),
-      );
+    final img = selectedImage.value;
+    if (img == null) {
+      _snackError("Missing Photo", "Please take/upload a photo first.");
       return;
     }
 
-    // ── Online: submit normally ───────────────────────────────────────
-    final url = _checkoutUri.toString();
-    final fields = {
-      "latitude": lat,
-      "longitude": lng,
-      "employee_id ": _employeeCode,
-    };
+    final lat = latText.value.trim();
+    final lng = lngText.value.trim();
 
-    debugPrint("── CHECKOUT SUBMIT ────────────────────");
-    debugPrint("URL       : $url");
-    debugPrint("Fields    : $fields");
-    debugPrint("Image     : ${img.path}");
-    debugPrint("────────────────────────────────────────");
-
-    final result = await _postMultipart(
-      url: url,
-      fields: fields,
-      imageFile: img,
-    );
-
-    debugPrint("STATUS    : ${result.statusCode}");
-    debugPrint("RESPONSE  : ${result.rawBody}");
-
-    if (result.statusCode == 200 || result.statusCode == 201) {
-      _snackSuccess("Checkout successful!");
-    } else {
-      final msg = (result.json?["message"] ??
-              result.json?["detail"] ??
-              result.json?["error"] ??
-              result.rawBody)
-          .toString();
-      _snackError("Failed", "(${result.statusCode}) $msg");
+    if (!_isValidLatLng(lat) || !_isValidLatLng(lng)) {
+      _snackError("Location Required", "Please enable location and refresh.");
+      return;
     }
-  } catch (e) {
-    debugPrint("EXCEPTION : $e");
-    // ── On any error save offline ─────────────────────────────────────
+
     try {
-      await AttendanceSyncService.savePending(
-        type: 'checkout',
-        latitude: lat,
-        longitude: lng,
-        imagePath: img.path,
-       
+      isSubmittingAttendance.value = true;
+
+      // ── Check internet first ──────────────────────────────────────────
+      final connected = await AttendanceSyncService.isConnected();
+
+      if (!connected) {
+        // ── Save to Hive cache ────────────────────────────────────────
+        await AttendanceSyncService.savePending(
+          type: 'checkout',
+          latitude: lat,
+          longitude: lng,
+          imagePath: img.path,
+        );
+
+        Get.snackbar(
+          "Saved Offline",
+          "No internet. Checkout saved and will sync automatically when connected.",
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: AppColor.warning,
+          colorText: Colors.white,
+          duration: const Duration(seconds: 4),
+        );
+        return;
+      }
+
+      // ── Online: submit normally ───────────────────────────────────────
+      final url = _checkoutUri.toString();
+      final fields = {
+        "latitude": lat,
+        "longitude": lng,
+        "employee_id ": _employeeCode,
+      };
+
+      debugPrint("── CHECKOUT SUBMIT ────────────────────");
+      debugPrint("URL       : $url");
+      debugPrint("Fields    : $fields");
+      debugPrint("Image     : ${img.path}");
+      debugPrint("────────────────────────────────────────");
+
+      final result = await _postMultipart(
+        url: url,
+        fields: fields,
+        imageFile: img,
       );
-      Get.snackbar(
-        "Saved Offline",
-        "Network error. Checkout saved and will sync when connected.",
-        snackPosition: SnackPosition.TOP,
-        backgroundColor: AppColor.warning,
-        colorText: Colors.white,
-      );
-    } catch (_) {
-      _snackError("Error", "Submit failed: $e");
+
+      debugPrint("STATUS    : ${result.statusCode}");
+      debugPrint("RESPONSE  : ${result.rawBody}");
+
+      if (result.statusCode == 200 || result.statusCode == 201) {
+        _snackSuccess("Checkout successful!");
+      } else {
+        _snackError("Failed", apiErrorMessage(result.rawBody));
+      }
+    } catch (e) {
+      debugPrint("EXCEPTION : $e");
+      // ── On any error save offline ─────────────────────────────────────
+      try {
+        await AttendanceSyncService.savePending(
+          type: 'checkout',
+          latitude: lat,
+          longitude: lng,
+          imagePath: img.path,
+        );
+        Get.snackbar(
+          "Saved Offline",
+          "Network error. Checkout saved and will sync when connected.",
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: AppColor.warning,
+          colorText: Colors.white,
+        );
+      } catch (_) {
+        _snackError("Error", apiErrorMessage(e));
+      }
+    } finally {
+      isSubmittingAttendance.value = false;
     }
-  } finally {
-    isSubmittingAttendance.value = false;
   }
-}
 }
 
 class _ApiResult {
@@ -611,5 +609,9 @@ class _ApiResult {
   final String rawBody;
   final Map<String, dynamic>? json;
 
-  _ApiResult({required this.statusCode, required this.rawBody, required this.json});
+  _ApiResult({
+    required this.statusCode,
+    required this.rawBody,
+    required this.json,
+  });
 }

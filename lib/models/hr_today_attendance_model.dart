@@ -1,5 +1,5 @@
 // Model for the HR "Today's Attendance" tab.
-// Backed by http://att.monteage.co.in/attendance/api/employees/
+// Backed by https://att.monteage.co.in/api/employees/
 // which returns one row per employee with today's check-in/out snapshot
 // (null fields mean that employee hasn't checked in yet today).
 
@@ -59,8 +59,9 @@ class HrTodayAttendanceResponse {
       results: json['results'] == null
           ? <HrTodayAttendanceModel>[]
           : List<HrTodayAttendanceModel>.from(
-              (json['results'] as List)
-                  .map((x) => HrTodayAttendanceModel.fromJson(x)),
+              (json['results'] as List).map(
+                (x) => HrTodayAttendanceModel.fromJson(x),
+              ),
             ),
     );
   }

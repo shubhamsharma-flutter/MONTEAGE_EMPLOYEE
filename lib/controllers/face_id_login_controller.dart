@@ -8,6 +8,7 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:monteage_employee/infrastructure/routes/admin_routes.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 class FaceIdLoginController extends GetxController {
   final ImagePicker _picker = ImagePicker();
@@ -28,7 +29,7 @@ class FaceIdLoginController extends GetxController {
   late final FaceDetector _faceDetector;
 
   static const String _faceLoginApi =
-      'http://att.monteage.co.in/attendance/api/auth/face-login/';
+      'https://att.monteage.co.in/api/auth/face-login/';
 
   @override
   void onInit() {
@@ -135,17 +136,9 @@ class FaceIdLoginController extends GetxController {
 
   Future<void> matchFaceIdWithApi(File file) async {
     try {
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse(_faceLoginApi),
-      );
+      final request = http.MultipartRequest('POST', Uri.parse(_faceLoginApi));
 
-      request.files.add(
-        await http.MultipartFile.fromPath(
-          'image',
-          file.path,
-        ),
-      );
+      request.files.add(await http.MultipartFile.fromPath('image', file.path));
 
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
@@ -157,11 +150,11 @@ class FaceIdLoginController extends GetxController {
       if (response.statusCode == 200) {
         final Map<String, dynamic> tokens =
             (responseData['tokens'] as Map<String, dynamic>?) ??
-                <String, dynamic>{};
+            <String, dynamic>{};
 
         final Map<String, dynamic> user =
             (responseData['user'] as Map<String, dynamic>?) ??
-                <String, dynamic>{};
+            <String, dynamic>{};
 
         final dynamic confidence = responseData['confidence_score'];
 
@@ -181,7 +174,7 @@ class FaceIdLoginController extends GetxController {
         isFaceMatched.value = true;
         matchStatus.value = "Face ID matched";
         statusMessage.value =
-        "Face matched successfully. Click Verify Face ID.";
+            "Face matched successfully. Click Verify Face ID.";
 
         Get.snackbar(
           "Success",
@@ -197,14 +190,10 @@ class FaceIdLoginController extends GetxController {
         refreshToken.value = "";
         confidenceScore.value = 0.0;
 
-        final String message =
-        (responseData['message'] ??
-            responseData['detail'] ??
-            "Face ID not matched")
-            .toString();
+        final String message = apiErrorMessage(response.body);
 
         matchStatus.value = message;
-        statusMessage.value = "Face does not match";
+        statusMessage.value = message;
 
         Get.snackbar(
           "Failed",
@@ -221,11 +210,11 @@ class FaceIdLoginController extends GetxController {
       refreshToken.value = "";
       confidenceScore.value = 0.0;
       matchStatus.value = "Match failed";
-      statusMessage.value = "Unable to verify face";
+      statusMessage.value = apiErrorMessage(e);
 
       Get.snackbar(
         "Error",
-        "Face verification failed: $e",
+        apiErrorMessage(e),
         snackPosition: SnackPosition.TOP,
         backgroundColor: Colors.red,
         colorText: Colors.white,

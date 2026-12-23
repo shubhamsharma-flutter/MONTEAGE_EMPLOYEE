@@ -12,7 +12,7 @@ class AdminSplashController extends GetxController {
   void onInit() {
     super.onInit();
 
-    Future.delayed(const Duration(seconds: 2), () {
+    Future.delayed(const Duration(milliseconds: 600), () {
       // ✅ Always go to BOOT (BOOT decides HOME vs LOGIN after permission)
       Get.offAllNamed(AdminRoutes.BOOT);
     });

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:monteage_employee/models/sales_lead_model.dart';
 import 'package:monteage_employee/services/sales_api.dart';
+import 'package:monteage_employee/utils/api_error.dart';
 
 /// Load state of one lead list.
 class SalesListState {
@@ -46,11 +47,39 @@ class SalesController extends GetxController {
 
   SalesListState stateOf(SalesListType type) => lists[type]!;
 
-  /// Re-reads the CRM id saved at login, then reloads every list.
+  final GetStorage _box = GetStorage();
+
+  /// Re-reads the CRM id saved at login, shows the lists saved on the device
+  /// straight away, then reloads every list in the background.
   Future<void> relink() {
-    cId.value = SalesApi.storedCId();
-    salesName.value = (GetStorage().read("EmployeeName") ?? '').toString();
+    final newCId = SalesApi.storedCId();
+    // Another account logged in: drop the previous person's lists.
+    if (newCId != cId.value) {
+      for (final state in lists.values) {
+        state.leads.clear();
+        state.hasLoaded.value = false;
+        state.errorMessage.value = '';
+      }
+    }
+    cId.value = newCId;
+    salesName.value = (_box.read("EmployeeName") ?? '').toString();
+    if (isLinked) _loadCached();
     return refreshAll();
+  }
+
+  String _cacheKey(SalesListType type) => 'sales_${type.name}_${cId.value}';
+
+  void _loadCached() {
+    for (final type in SalesListType.values) {
+      final state = stateOf(type);
+      if (state.hasLoaded.value) continue;
+      final cached = _box.read<List>(_cacheKey(type));
+      if (cached == null) continue;
+      state.leads.assignAll(
+        cached.map((e) => SalesLead.fromJson(Map<String, dynamic>.from(e))),
+      );
+      state.hasLoaded.value = true;
+    }
   }
 
   Future<void> refreshAll() {
@@ -67,12 +96,16 @@ class SalesController extends GetxController {
     state.isLoading.value = true;
     state.errorMessage.value = '';
     try {
-      state.leads.assignAll(await SalesApi.fetchLeads(type, cId.value));
+      final leads = await SalesApi.fetchLeads(type, cId.value);
+      state.leads.assignAll(leads);
       state.hasLoaded.value = true;
-    } on SalesApiException catch (e) {
-      state.errorMessage.value = e.message;
+      _box.write(_cacheKey(type), leads.map((l) => l.toJson()).toList());
     } catch (e) {
-      state.errorMessage.value = 'Could not load ${type.title.toLowerCase()}.';
+      // Keep showing the last list when a background refresh fails.
+      if (!state.hasLoaded.value) {
+        state.errorMessage.value =
+            e is SalesApiException ? e.message : apiErrorMessage(e);
+      }
       debugPrint('Sales load ${type.name} error: $e');
     } finally {
       state.isLoading.value = false;
@@ -84,8 +117,8 @@ class SalesController extends GetxController {
   Future<String?> updateFollowup({
     required SalesLead lead,
     required String action,
-    required DateTime followupAt,
     required String remarks,
+    DateTime? nextFollowup,
   }) async {
     if (isSaving.value) return null;
     isSaving.value = true;
@@ -94,7 +127,13 @@ class SalesController extends GetxController {
         'LeadsId': lead.leadsId,
         'LSubstatus': lead.subStatus,
         'LAction': action,
-        'LFollowupdate': _formatForApi(followupAt),
+        // The API requires a date: when no next follow-up was picked, keep
+        // the lead's current follow-up date, or use now if it has none.
+        'LFollowupdate': _formatForApi(
+          nextFollowup ??
+              DateTime.tryParse(lead.followupDate) ??
+              DateTime.now(),
+        ),
         'LRemarks': remarks.trim(),
         'Updateby': cId.value,
       });
@@ -104,14 +143,16 @@ class SalesController extends GetxController {
       return e.message;
     } catch (e) {
       debugPrint('Sales updateFollowup error: $e');
-      return 'Could not update follow-up. Please try again.';
+      return apiErrorMessage(e);
     } finally {
       isSaving.value = false;
     }
   }
 
+  // The API is ASP.NET and only parses ISO 8601 (yyyy-MM-ddTHH:mm:ss);
+  // "yyyy/MM/dd HH:mm" is rejected with a 400.
   static String _formatForApi(DateTime d) {
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${d.year}/${two(d.month)}/${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
+    return '${d.year}-${two(d.month)}-${two(d.day)}T${two(d.hour)}:${two(d.minute)}:00';
   }
 }

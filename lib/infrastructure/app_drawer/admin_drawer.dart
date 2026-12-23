@@ -134,7 +134,7 @@ class _AdminDrawerState extends State<AdminDrawer> {
                           _openRoute(context, AdminRoutes.registerScreen),
                     ),
                   ],
-                  if (employeeC.isHrManager) ...[
+                  if (employeeC.canViewAllAttendance) ...[
                     SizedBox(height: 10.h),
                     _DrawerNavItem(
                       title: 'All Employee Attendance',

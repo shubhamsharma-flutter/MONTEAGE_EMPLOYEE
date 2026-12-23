@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 
 import '../models/myleavemodel.dart';
 import '../services/push_notification_service.dart';
+import '../utils/api_error.dart';
 import 'leave_list_controller.dart';
 
 class LeaveTypeModel {
@@ -140,7 +141,7 @@ class LeaveManagementController extends GetxController {
       );
 
       if (response.statusCode != 200) {
-        errorMessage.value = 'Could not load leaves (${response.statusCode})';
+        errorMessage.value = apiErrorMessage(response.body);
         return;
       }
 
@@ -149,7 +150,7 @@ class LeaveManagementController extends GetxController {
       );
       leaves.assignAll(body.data ?? []);
     } catch (e) {
-      errorMessage.value = 'Could not load leaves. Please try again.';
+      errorMessage.value = apiErrorMessage(e);
       print('fetchMyLeaves error: $e');
     } finally {
       isLoading.value = false;
@@ -172,10 +173,10 @@ class LeaveManagementController extends GetxController {
           );
         }
       } else {
-        showError('Could not load leave types (${response.statusCode})');
+        showError(apiErrorMessage(response.body));
       }
     } catch (e) {
-      showError('Could not load leave types. Please try again.');
+      showError(apiErrorMessage(e));
       print('fetchLeaveTypes error: $e');
     } finally {
       isLoadingTypes.value = false;
@@ -259,13 +260,13 @@ class LeaveManagementController extends GetxController {
       logLeaveApi('APPLY RESPONSE ${response.statusCode}\n${response.body}');
 
       if (response.statusCode != 200) {
-        showError('Server error (${response.statusCode})');
+        showError(apiErrorMessage(response.body));
         return false;
       }
 
       final body = jsonDecode(response.body);
       if (body['statuscode'] != 200) {
-        showError((body['message'] ?? 'Submission failed.').toString());
+        showError(apiErrorMessage(body['message']));
         return false;
       }
 
@@ -297,7 +298,7 @@ class LeaveManagementController extends GetxController {
       );
       return true;
     } catch (e) {
-      showError('Could not submit leave. Please try again.');
+      showError(apiErrorMessage(e));
       print('submitLeave error: $e');
       return false;
     } finally {
@@ -385,7 +386,7 @@ class LeaveManagementController extends GetxController {
   }
 
   // Notifies the approvers this leave still needs: the applicant's own Team
-  // Leaders, plus everyone holding the Project Manager or HR Manager role.
+  // Leaders, plus everyone holding the Project Manager role.
   Future<void> _notifyApprovers({
     required String leaveType,
     required DateTime from,
