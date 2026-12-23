@@ -27,6 +27,7 @@ import '../../screens/home_screen.dart';
 import '../../screens/login_screen.dart';
 import '../../screens/mark_face_attendance_screen.dart';
 import '../../screens/register_screen.dart';
+import '../../screens/sync_logs_screen.dart';
 import '../../bindings/leave_management_binding.dart';
 import '../../screens/leave_management_screen.dart';
 import '../../bindings/leave_list_binding.dart';
@@ -62,6 +63,7 @@ class AdminRoutes {
   static const MARK_FACE_ATTENDANCE = "/mark-face-attendance";
   static const attendanceDetails = '/attendance-details';
   static const attendanceHistory = "/attendance-history";
+  static const syncLogs = "/sync-logs";
   static const registerScreen = '/register';
   static const faceRegister = '/face-register';
   static const attendanceToday = "/attendance-today";
@@ -172,6 +174,12 @@ class AdminRoutes {
       page: () => AttendanceHistoryScreen(),
       transition: Transition.rightToLeft,
       binding: AttendanceHistoryBinding(),
+    ),
+
+    GetPage(
+      name: syncLogs,
+      page: () => const SyncLogsScreen(),
+      transition: Transition.rightToLeft,
     ),
 
     GetPage(

@@ -438,13 +438,21 @@ class MarkFaceAttendanceController extends GetxController {
   // -----------------------------
   // Face registered guard (MANDATORY)
   // -----------------------------
-  Future<bool> _ensureFaceRegistered() async {
+  /// true: registered. false: not registered or rejected (message shown).
+  /// null: the profile API could not be reached, so it can't be checked.
+  Future<bool?> _ensureFaceRegistered() async {
     try {
       final res = await http.get(
         _profileUri,
         headers: {"Accept": "application/json"},
       );
       debugPrint(_profileUri.toString());
+      if (AttendanceSyncService.isServerUnavailable(
+        res.statusCode,
+        res.body,
+      )) {
+        return null;
+      }
       if (res.statusCode != 200) {
         _snackError("Error", apiErrorMessage(res.body));
         return false;
@@ -468,8 +476,8 @@ class MarkFaceAttendanceController extends GetxController {
 
       return true;
     } catch (e) {
-      _snackError("Error", apiErrorMessage(e));
-      return false;
+      debugPrint("Profile check failed: $e");
+      return null;
     }
   }
 
@@ -486,8 +494,10 @@ class MarkFaceAttendanceController extends GetxController {
     req.fields.addAll(fields);
     req.files.add(await http.MultipartFile.fromPath("image", imageFile.path));
 
+    AttendanceSyncService.debugLogRequest("CHECK-IN SUBMIT", req);
     final res = await req.send();
     final body = await res.stream.bytesToString();
+    AttendanceSyncService.debugLogResponse(res.statusCode, body);
 
     Map<String, dynamic>? jsonBody;
     try {
@@ -524,21 +534,32 @@ class MarkFaceAttendanceController extends GetxController {
     try {
       isSubmittingAttendance.value = true;
 
-      final ok = await _ensureFaceRegistered();
-      if (!ok) return;
+      // ── Check internet first ──────────────────────────────────────────
+      if (!await AttendanceSyncService.isConnected()) {
+        await _saveOffline(lat, lng, img, "No internet", "no internet");
+        return;
+      }
+
+      // ── Face registered? (null: profile API unreachable) ─────────────
+      final registered = await _ensureFaceRegistered();
+      if (registered == false) return;
+      if (registered == null) {
+        await _saveOffline(
+          lat,
+          lng,
+          img,
+          "Server unavailable",
+          "profile API unavailable",
+        );
+        return;
+      }
 
       final url = _attendanceUri.toString();
       final fields = {
         "latitude": lat,
         "longitude": lng,
-        "employee_id ": _employeeCode,
+        "employee_id": _employeeCode,
       };
-
-      debugPrint("── ATTENDANCE SUBMIT ──────────────────");
-      debugPrint("URL       : $url");
-      debugPrint("Fields    : $fields");
-      debugPrint("Image     : ${img.path}");
-      debugPrint("────────────────────────────────────────");
 
       final result = await _postMultipart(
         url: url,
@@ -546,20 +567,48 @@ class MarkFaceAttendanceController extends GetxController {
         imageFile: img,
       );
 
-      debugPrint("STATUS    : ${result.statusCode}");
-      debugPrint("RESPONSE  : ${result.rawBody}");
-
       if (result.statusCode == 200 || result.statusCode == 201) {
         _snackSuccess("Attendance marked successfully!");
+      } else if (AttendanceSyncService.isServerUnavailable(
+        result.statusCode,
+        result.rawBody,
+      )) {
+        // ── Server down / route missing: keep the check-in for later ─────
+        await _saveOffline(
+          lat,
+          lng,
+          img,
+          "Server unavailable",
+          "server returned HTTP ${result.statusCode}",
+        );
       } else {
         _snackError("Failed", apiErrorMessage(result.rawBody));
       }
     } catch (e) {
       debugPrint("EXCEPTION : $e");
-      _snackError("Error", apiErrorMessage(e));
+      // ── On any error save offline ─────────────────────────────────────
+      await _saveOffline(lat, lng, img, "Network error", "network error: $e");
     } finally {
       isSubmittingAttendance.value = false;
     }
+  }
+
+  Future<void> _saveOffline(
+    String lat,
+    String lng,
+    File img,
+    String headline,
+    String reason,
+  ) async {
+    final saved = await AttendanceSyncService.saveOffline(
+      type: 'checkin',
+      latitude: lat,
+      longitude: lng,
+      imagePath: img.path,
+      headline: headline,
+      reason: reason,
+    );
+    if (!saved) _snackError("Error", apiErrorMessage(reason));
   }
 }
 

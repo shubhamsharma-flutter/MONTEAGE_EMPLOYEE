@@ -437,13 +437,21 @@ class CheckOutAttendanceController extends GetxController {
   // -----------------------------
   // Face registered guard
   // -----------------------------
-  Future<bool> _ensureFaceRegistered() async {
+  /// true: registered. false: not registered or rejected (message shown).
+  /// null: the profile API could not be reached, so it can't be checked.
+  Future<bool?> _ensureFaceRegistered() async {
     try {
       final res = await http.get(
         _profileUri,
         headers: {"Accept": "application/json"},
       );
 
+      if (AttendanceSyncService.isServerUnavailable(
+        res.statusCode,
+        res.body,
+      )) {
+        return null;
+      }
       if (res.statusCode != 200) {
         _snackError("Error", apiErrorMessage(res.body));
         return false;
@@ -467,8 +475,8 @@ class CheckOutAttendanceController extends GetxController {
 
       return true;
     } catch (e) {
-      _snackError("Error", apiErrorMessage(e));
-      return false;
+      debugPrint("Profile check failed: $e");
+      return null;
     }
   }
 
@@ -486,8 +494,10 @@ class CheckOutAttendanceController extends GetxController {
 
     req.files.add(await http.MultipartFile.fromPath("image", imageFile.path));
 
+    AttendanceSyncService.debugLogRequest("CHECKOUT SUBMIT", req);
     final res = await req.send();
     final body = await res.stream.bytesToString();
+    AttendanceSyncService.debugLogResponse(res.statusCode, body);
 
     Map<String, dynamic>? jsonBody;
     try {
@@ -507,9 +517,6 @@ class CheckOutAttendanceController extends GetxController {
   // Submit Checkout (face match must happen on backend)
   // -----------------------------
   Future<void> submitCheckoutAttendance() async {
-    final ok = await _ensureFaceRegistered();
-    if (!ok) return;
-
     final img = selectedImage.value;
     if (img == null) {
       _snackError("Missing Photo", "Please take/upload a photo first.");
@@ -531,21 +538,20 @@ class CheckOutAttendanceController extends GetxController {
       final connected = await AttendanceSyncService.isConnected();
 
       if (!connected) {
-        // ── Save to Hive cache ────────────────────────────────────────
-        await AttendanceSyncService.savePending(
-          type: 'checkout',
-          latitude: lat,
-          longitude: lng,
-          imagePath: img.path,
-        );
+        await _saveOffline(lat, lng, img, "No internet", "no internet");
+        return;
+      }
 
-        Get.snackbar(
-          "Saved Offline",
-          "No internet. Checkout saved and will sync automatically when connected.",
-          snackPosition: SnackPosition.TOP,
-          backgroundColor: AppColor.warning,
-          colorText: Colors.white,
-          duration: const Duration(seconds: 4),
+      // ── Face registered? (null: profile API unreachable) ─────────────
+      final registered = await _ensureFaceRegistered();
+      if (registered == false) return;
+      if (registered == null) {
+        await _saveOffline(
+          lat,
+          lng,
+          img,
+          "Server unavailable",
+          "profile API unavailable",
         );
         return;
       }
@@ -555,14 +561,8 @@ class CheckOutAttendanceController extends GetxController {
       final fields = {
         "latitude": lat,
         "longitude": lng,
-        "employee_id ": _employeeCode,
+        "employee_id": _employeeCode,
       };
-
-      debugPrint("── CHECKOUT SUBMIT ────────────────────");
-      debugPrint("URL       : $url");
-      debugPrint("Fields    : $fields");
-      debugPrint("Image     : ${img.path}");
-      debugPrint("────────────────────────────────────────");
 
       final result = await _postMultipart(
         url: url,
@@ -570,37 +570,48 @@ class CheckOutAttendanceController extends GetxController {
         imageFile: img,
       );
 
-      debugPrint("STATUS    : ${result.statusCode}");
-      debugPrint("RESPONSE  : ${result.rawBody}");
-
       if (result.statusCode == 200 || result.statusCode == 201) {
         _snackSuccess("Checkout successful!");
+      } else if (AttendanceSyncService.isServerUnavailable(
+        result.statusCode,
+        result.rawBody,
+      )) {
+        // ── Server down / route missing: keep the checkout for later ─────
+        await _saveOffline(
+          lat,
+          lng,
+          img,
+          "Server unavailable",
+          "server returned HTTP ${result.statusCode}",
+        );
       } else {
         _snackError("Failed", apiErrorMessage(result.rawBody));
       }
     } catch (e) {
       debugPrint("EXCEPTION : $e");
       // ── On any error save offline ─────────────────────────────────────
-      try {
-        await AttendanceSyncService.savePending(
-          type: 'checkout',
-          latitude: lat,
-          longitude: lng,
-          imagePath: img.path,
-        );
-        Get.snackbar(
-          "Saved Offline",
-          "Network error. Checkout saved and will sync when connected.",
-          snackPosition: SnackPosition.TOP,
-          backgroundColor: AppColor.warning,
-          colorText: Colors.white,
-        );
-      } catch (_) {
-        _snackError("Error", apiErrorMessage(e));
-      }
+      await _saveOffline(lat, lng, img, "Network error", "network error: $e");
     } finally {
       isSubmittingAttendance.value = false;
     }
+  }
+
+  Future<void> _saveOffline(
+    String lat,
+    String lng,
+    File img,
+    String headline,
+    String reason,
+  ) async {
+    final saved = await AttendanceSyncService.saveOffline(
+      type: 'checkout',
+      latitude: lat,
+      longitude: lng,
+      imagePath: img.path,
+      headline: headline,
+      reason: reason,
+    );
+    if (!saved) _snackError("Error", apiErrorMessage(reason));
   }
 }
 

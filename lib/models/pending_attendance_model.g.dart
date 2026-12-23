@@ -14,15 +14,17 @@ class PendingAttendanceModelAdapter
   @override
   PendingAttendanceModel read(BinaryReader reader) {
     final numOfFields = reader.readByte();
+    // Records saved by an older build declare 6 fields but hold only 5, so
+    // stop at the end of the record instead of reading past it.
     final fields = <int, dynamic>{
-      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
+      for (int i = 0; i < numOfFields && reader.availableBytes > 0; i++)
+        reader.readByte(): reader.read(),
     };
     return PendingAttendanceModel(
       type: fields[0] as String,
       latitude: fields[1] as String,
       longitude: fields[2] as String,
       imagePath: fields[3] as String,
-     
       savedAt: fields[5] as DateTime,
     );
   }
@@ -30,7 +32,7 @@ class PendingAttendanceModelAdapter
   @override
   void write(BinaryWriter writer, PendingAttendanceModel obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(5)
       ..writeByte(0)
       ..write(obj.type)
       ..writeByte(1)
@@ -39,7 +41,6 @@ class PendingAttendanceModelAdapter
       ..write(obj.longitude)
       ..writeByte(3)
       ..write(obj.imagePath)
-     
       ..writeByte(5)
       ..write(obj.savedAt);
   }

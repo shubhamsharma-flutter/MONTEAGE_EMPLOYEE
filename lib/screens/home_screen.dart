@@ -200,119 +200,163 @@ class HomeScreen extends StatelessWidget {
       final isLoading = historyC.isLoading.value && historyC.records.isEmpty;
       final inTime = _formatTime(record?.timestamp);
       final outTime = _formatTime(record?.checkoutTimestamp);
+      // The whole card opens Mark Attendance while a punch is due.
+      final VoidCallback? onTap = isLoading
+          ? null
+          : record == null
+          ? () => _openAttendance()
+          : outTime == null
+          ? () => _openAttendance(checkout: true)
+          : null;
 
       return Container(
         width: double.infinity,
-        padding: EdgeInsets.fromLTRB(16.w, 20.h, 16.w, 16.h),
         decoration: BoxDecoration(
-          color: AppColor.surface,
           borderRadius: BorderRadius.circular(16.r),
-          border: Border.all(color: AppColor.border),
           boxShadow: AppShadow.card,
         ),
-        child: Column(
-          children: [
-            const _LiveClock(),
-            SizedBox(height: 16.h),
-            if (isLoading)
-              SizedBox(
-                height: 54.h,
-                child: const Center(child: CircularProgressIndicator()),
-              )
-            else if (record == null)
-              _PunchButton(
-                label: 'Check In',
-                icon: Icons.login_rounded,
-                color: AppColor.primary,
-                onPressed: () => _openAttendance(),
-              )
-            else if (outTime == null)
-              _PunchButton(
-                label: 'Check Out',
-                icon: Icons.logout_rounded,
-                color: AppColor.danger,
-                onPressed: () => _openAttendance(checkout: true),
-              )
-            else
-              Container(
-                height: 54.h,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColor.successTint,
-                  borderRadius: BorderRadius.circular(14.r),
-                ),
-                child: Text(
-                  'Attendance complete for today',
-                  style: GoogleFonts.inter(
-                    fontSize: 15.sp,
-                    fontWeight: FontWeight.w600,
-                    color: AppColor.success,
+        child: Material(
+          color: AppColor.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16.r),
+            side: const BorderSide(color: AppColor.border),
+          ),
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 20.h, 16.w, 16.h),
+              child: Column(
+                children: [
+                  const _LiveClock(),
+                  SizedBox(height: 16.h),
+                  if (isLoading)
+                    SizedBox(
+                      height: 54.h,
+                      child: const Center(child: CircularProgressIndicator()),
+                    )
+                  else if (record == null)
+                    _PunchButton(
+                      label: 'Check In',
+                      icon: Icons.login_rounded,
+                      color: AppColor.primary,
+                      onPressed: () => _openAttendance(),
+                    )
+                  else if (outTime == null)
+                    _PunchButton(
+                      label: 'Check Out',
+                      icon: Icons.logout_rounded,
+                      color: AppColor.danger,
+                      onPressed: () => _openAttendance(checkout: true),
+                    )
+                  else
+                    Container(
+                      height: 54.h,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColor.successTint,
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                      child: Text(
+                        'Attendance complete for today',
+                        style: GoogleFonts.inter(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w600,
+                          color: AppColor.success,
+                        ),
+                      ),
+                    ),
+                  SizedBox(height: 16.h),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _TimeItem(label: 'Check in', value: inTime),
+                      ),
+                      Expanded(
+                        child: _TimeItem(label: 'Check out', value: outTime),
+                      ),
+                      Expanded(
+                        child: _TimeItem(
+                          label: 'Hours',
+                          value: _workedHours(record),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                ],
               ),
-            SizedBox(height: 16.h),
-            Row(
-              children: [
-                Expanded(
-                  child: _TimeItem(label: 'Check in', value: inTime),
-                ),
-                Expanded(
-                  child: _TimeItem(label: 'Check out', value: outTime),
-                ),
-                Expanded(
-                  child: _TimeItem(label: 'Hours', value: _workedHours(record)),
-                ),
-              ],
             ),
-          ],
+          ),
         ),
       );
     });
   }
 
   Widget _buildShortcuts() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final second = employeeC.isHrManager
+        ? _Shortcut(
+            label: 'Employees',
+            subtitle: 'All attendance',
+            icon: Icons.groups_rounded,
+            color: AppColor.accent,
+            onTap: () => Get.toNamed(AdminRoutes.allEmployeeAttendance),
+          )
+        : employeeC.isSalesUser
+        ? _Shortcut(
+            label: 'Sales',
+            subtitle: 'Visits & leads',
+            icon: Icons.storefront_rounded,
+            color: AppColor.accent,
+            onTap: () => Get.toNamed(AdminRoutes.salesHome),
+          )
+        : _Shortcut(
+            label: 'Tasks',
+            subtitle: 'Your work items',
+            icon: Icons.task_alt_rounded,
+            color: AppColor.accent,
+            onTap: _openTasks,
+          );
+
+    return Column(
       children: [
-        Expanded(
-          child: _Shortcut(
-            label: 'Leave',
-            icon: Icons.event_note_rounded,
-            onTap: () => Get.toNamed(AdminRoutes.leaveManagement),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: _Shortcut(
+                label: 'Leave',
+                subtitle: 'Apply & track',
+                icon: Icons.event_note_rounded,
+                color: AppColor.warning,
+                onTap: () => Get.toNamed(AdminRoutes.leaveManagement),
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(child: second),
+          ],
         ),
-        Expanded(
-          child: employeeC.isHrManager
-              ? _Shortcut(
-                  label: 'Employees',
-                  icon: Icons.groups_rounded,
-                  onTap: () => Get.toNamed(AdminRoutes.allEmployeeAttendance),
-                )
-              : employeeC.isSalesUser
-                  ? _Shortcut(
-                      label: 'Sales',
-                      icon: Icons.storefront_rounded,
-                      onTap: () => Get.toNamed(AdminRoutes.salesHome),
-                    )
-                  : _Shortcut(
-                      label: 'Tasks',
-                      icon: Icons.task_alt_rounded,
-                      onTap: _openTasks,
-                    ),
-        ),
-        Expanded(
-          child: _Shortcut(
-            label: 'History',
-            icon: Icons.history_rounded,
-            onTap: () => Get.toNamed(AdminRoutes.attendanceHistory),
-          ),
-        ),
-        Expanded(
-          child: _Shortcut(
-            label: 'Today',
-            icon: Icons.fact_check_rounded,
-            onTap: () => Get.toNamed(AdminRoutes.attendanceToday),
-          ),
+        SizedBox(height: 12.h),
+        Row(
+          children: [
+            Expanded(
+              child: _Shortcut(
+                label: 'History',
+                subtitle: 'Past records',
+                icon: Icons.history_rounded,
+                color: AppColor.info,
+                onTap: () => Get.toNamed(AdminRoutes.attendanceHistory),
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: _Shortcut(
+                label: 'Today',
+                subtitle: 'Shift status',
+                icon: Icons.fact_check_rounded,
+                color: AppColor.success,
+                onTap: () => Get.toNamed(AdminRoutes.attendanceToday),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -698,44 +742,78 @@ class _TimeItem extends StatelessWidget {
 class _Shortcut extends StatelessWidget {
   const _Shortcut({
     required this.label,
+    required this.subtitle,
     required this.icon,
+    required this.color,
     required this.onTap,
   });
 
   final String label;
+  final String subtitle;
   final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12.r),
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 6.h),
-        child: Column(
-          children: [
-            Container(
-              height: 52.h,
-              width: 52.h,
-              decoration: BoxDecoration(
-                color: AppColor.primaryTint,
-                borderRadius: BorderRadius.circular(16.r),
-              ),
-              child: Icon(icon, color: AppColor.primary, size: 26.sp),
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14.r),
+        boxShadow: AppShadow.card,
+      ),
+      child: Material(
+        color: AppColor.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14.r),
+          side: const BorderSide(color: AppColor.border),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(12.w),
+            child: Row(
+              children: [
+                Container(
+                  height: 42.w,
+                  width: 42.w,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Icon(icon, color: color, size: 22.sp),
+                ),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w700,
+                          color: AppColor.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: 2.h),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 11.5.sp,
+                          color: AppColor.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            SizedBox(height: 6.h),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.inter(
-                fontSize: 12.sp,
-                fontWeight: FontWeight.w600,
-                color: AppColor.textSecondary,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

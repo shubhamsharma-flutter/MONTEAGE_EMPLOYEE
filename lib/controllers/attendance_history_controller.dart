@@ -1,6 +1,7 @@
 import 'package:monteage_employee/utils/constants/color_constants.dart';
 import 'package:monteage_employee/utils/api_error.dart';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -20,9 +21,8 @@ class AttendanceHistoryController extends GetxController {
 
   final String baseUrl = "https://att.monteage.co.in/";
   final String historyApi =
-      "https://att.monteage.co.in/attendance/api/attendance/history/";
-  final String refreshApi =
-      "https://att.monteage.co.in/attendance/api/auth/refresh/";
+      "https://att.monteage.co.in/api/attendance/history/";
+  final String refreshApi = "https://att.monteage.co.in/api/auth/refresh/";
 
   final isLoading = false.obs;
   final Rxn<Statistics> statistics = Rxn<Statistics>();
@@ -96,14 +96,16 @@ class AttendanceHistoryController extends GetxController {
   Future<void> fetchHistory() async {
     isLoading.value = true;
     try {
+      //  final watch = Stopwatch()..start();
       final res = await _authorizedGet(_historyUri);
-      print(res);
-      print(_historyUri.toString());
+      //_debugLogResponse(res, watch.elapsedMilliseconds);
 
       if (res.statusCode == 200) {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         final data = AttendanceResponse.fromJson(decoded);
-        print(data);
+        if (kDebugMode) {
+          debugPrint("PARSED    : ${data.results.length} record(s)");
+        }
 
         statistics.value = data.statistics;
         records.assignAll(data.results);
@@ -319,6 +321,24 @@ class AttendanceHistoryController extends GetxController {
     records.toList();
     if (_isDateSearchActive.value) return _dateSearchResults.toList();
     return displayRecords;
+  }
+
+  // Debug builds only: the request and the full response, pretty-printed.
+  void _debugLogResponse(http.Response res, int ms) {
+    if (!kDebugMode) return;
+    String body = res.body;
+    try {
+      body = const JsonEncoder.withIndent('  ').convert(jsonDecode(res.body));
+    } catch (_) {}
+    debugPrint("── ATTENDANCE HISTORY ─────────────────");
+    debugPrint("URL       : ${res.request?.method} ${res.request?.url}");
+    debugPrint("STATUS    : ${res.statusCode} (${ms}ms)");
+    debugPrint("RESPONSE  :");
+    // Logcat cuts long lines, so print line by line in chunks.
+    for (final line in body.split('\n')) {
+      debugPrint(line, wrapWidth: 900);
+    }
+    debugPrint("────────────────────────────────────────");
   }
 
   Future<http.Response> _authorizedGet(Uri uri) async {

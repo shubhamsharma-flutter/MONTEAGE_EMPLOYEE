@@ -80,6 +80,7 @@ String? _projectStatusBucket(String? status) {
     case 'in progress':
       return 'In Progress';
     case 'on hold':
+    case 'on-hold':
     case 'onhold':
     case 'inactive':
       return 'On Hold';
@@ -2578,7 +2579,8 @@ class _ProjectCard extends StatelessWidget {
   void _showUpdateStatusSheet(BuildContext context) {
     Get.bottomSheet(
       _UpdateStatusSheet(
-        projectId: project.projectId,
+        // For the PM's project list, SProjectId is the allotment id.
+        proAllocatId: project.projectId,
         projectName: project.projectName,
         currentStatus: project.projectStatus,
       ),
@@ -4032,11 +4034,11 @@ class _UpdateProgressSheetState extends State<_UpdateProgressSheet> {
 // ── Update Project Status Bottom Sheet (PM) ─────────────────────────────────
 
 class _UpdateStatusSheet extends StatefulWidget {
-  final int projectId;
+  final int proAllocatId;
   final String projectName;
   final String? currentStatus;
   const _UpdateStatusSheet({
-    required this.projectId,
+    required this.proAllocatId,
     required this.projectName,
     this.currentStatus,
   });
@@ -4051,15 +4053,16 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
 
   static const _statusOptions = [
     _StatusOption('Pending', Icons.hourglass_empty_rounded, _kDanger),
-    _StatusOption('In Progress', Icons.autorenew_rounded, _kWarning),
-    _StatusOption('On-Hold', Icons.autorenew_rounded, _kWarning),
+    _StatusOption('On Hold', Icons.pause_circle_rounded, _kBrand),
     _StatusOption('Completed', Icons.check_circle_rounded, _kSuccess),
   ];
 
   @override
   void initState() {
     super.initState();
-    _selectedStatus = widget.currentStatus;
+    // Preselect the current status when it is one of the options.
+    final bucket = _projectStatusBucket(widget.currentStatus);
+    if (_statusOptions.any((o) => o.label == bucket)) _selectedStatus = bucket;
   }
 
   Future<void> _submit() async {
@@ -4072,7 +4075,7 @@ class _UpdateStatusSheetState extends State<_UpdateStatusSheet> {
       return;
     }
     final ok = await _c.updateProjectStatus(
-      sProjectId: widget.projectId,
+      proAllocatId: widget.proAllocatId,
       status: _selectedStatus!,
     );
     if (ok) {
