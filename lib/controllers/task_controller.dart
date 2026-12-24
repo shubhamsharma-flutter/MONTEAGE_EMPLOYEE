@@ -786,18 +786,30 @@ class TaskController extends GetxController {
   // ── Project Status Update (PM) ────────────────────────────────────────────
   final isUpdatingStatus = false.obs;
 
-  static const String _statusUpdateUrl = '$_apiBase/MObProjectStatusUpdate';
+  static const String _statusUpdateUrl =
+      '$_apiBase/MObProjectAllotedStatusUpdate';
 
   Future<bool> updateProjectStatus({
-    required int sProjectId,
+    required int proAllocatId,
     required String status,
   }) async {
+    if (proAllocatId <= 0) {
+      // Sending 0 would update nothing (or the wrong row) on the server.
+      Get.snackbar(
+        'Cannot update',
+        'This project has no ID from the server.',
+        snackPosition: SnackPosition.BOTTOM,
+        backgroundColor: AppColor.accent,
+        colorText: Colors.white,
+      );
+      debugPrint('updateProjectStatus skipped: ProAllocatId is 0');
+      return false;
+    }
     try {
       isUpdatingStatus(true);
       final body = {
-        'SProjectId': sProjectId,
         'AStatus': status,
-        'StatusUpdateBy': empid.value,
+        'ProAllocatId': proAllocatId.toString(),
       };
 
       debugPrint('updateProjectStatus body: ${jsonEncode(body)}');

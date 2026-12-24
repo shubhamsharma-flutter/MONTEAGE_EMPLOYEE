@@ -37,8 +37,8 @@ android {
         applicationId = "com.myattendance.monteage"
         minSdk = 26
         targetSdk = 37
-        versionCode = 37
-        versionName = "1.0.30"
+        versionCode = 38
+        versionName = "1.0.31"
         multiDexEnabled = true
     }
 

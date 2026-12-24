@@ -7,6 +7,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:monteage_employee/controllers/employee_data_controller.dart';
 import 'package:monteage_employee/infrastructure/utils/pref_manager.dart';
+import 'package:monteage_employee/services/attendance_sync_service.dart';
 import 'package:monteage_employee/services/push_notification_service.dart';
 
 import '../../infrastructure/routes/admin_routes.dart';
@@ -102,6 +103,20 @@ class _AdminDrawerState extends State<AdminDrawer> {
                     onTap: () =>
                         _openRoute(context, AdminRoutes.attendanceHistory),
                   ),
+                  SizedBox(height: 10.h),
+                  Obx(() {
+                    final pending = AttendanceSyncService.pending.value;
+                    return _DrawerNavItem(
+                      title: 'Sync Logs',
+                      subtitle: pending > 0
+                          ? '$pending attendance waiting to upload'
+                          : 'Offline attendance upload history',
+                      icon: Icons.sync_rounded,
+                      accent: pending > 0 ? AppColor.warning : AppColor.info,
+                      isActive: currentRoute == AdminRoutes.syncLogs,
+                      onTap: () => _openRoute(context, AdminRoutes.syncLogs),
+                    );
+                  }),
                   SizedBox(height: 10.h),
                   _DrawerNavItem(
                     title: 'Today\'s Attendance',
